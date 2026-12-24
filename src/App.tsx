@@ -1,0 +1,590 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  limit,
+  onSnapshot,
+  query,
+  where,
+} from 'firebase/firestore';
+import { Menu, Plus, CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  OperationType,
+  signInWithFirebasePopup,
+  signInWithGoogle,
+  testConnection,
+} from './firebase';
+import {
+  createMachine,
+  createMachineLogAndSync,
+  createMaintenanceAlert,
+  deleteMachineLog,
+  deleteMachineWithRecords,
+  deleteMaintenanceAlert,
+  ensureUserProfile,
+  updateMachine,
+  updateMaintenanceAlertStatus,
+} from './lib/firestoreService';
+import { seedSampleFactoryData } from './lib/seedData';
+import { isAlertOverdue } from './lib/utils';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { AuthGate } from './components/AuthGate';
+import { Sidebar } from './components/Sidebar';
+import { DashboardView } from './components/DashboardView';
+import { MachinesView } from './components/MachinesView';
+import { LogsView } from './components/LogsView';
+import { AlertsView } from './components/AlertsView';
+import {
+  AlertCreateModal,
+  AlertUpdateModal,
+  ConfirmModal,
+  LogModal,
+  MachineModal,
+} from './components/Modals';
+import type {
+  AlertFormInput,
+  AlertStatus,
+  AppView,
+  LogFormInput,
+  Machine,
+  MachineFormInput,
+  MachineLog,
+  MaintenanceAlert,
+} from './types';
+
+interface ToastMessage {
+  id: number;
+  kind: 'success' | 'warning';
+  text: string;
+}
+
+const VIEW_TITLES: Record<AppView, { section: string; description: string }> = {
+  dashboard: {
+    section: 'แดชบอร์ดภาพรวม',
+    description: 'สรุปสถานะเครื่องจักร ประสิทธิภาพการทำงาน และการแจ้งเตือนซ่อมบำรุง',
+  },
+  machines: {
+    section: 'ทะเบียนเครื่องจักร',
+    description: 'จัดการข้อมูลเครื่องจักร เกณฑ์ PM และติดตามชั่วโมงสะสม',
+  },
+  logs: {
+    section: 'บันทึกการทำงาน',
+    description: 'ประวัติการเดินเครื่องประจำกะ ยอดผลิต และค่าตรวจวัดอุณหภูมิ/ความสั่น',
+  },
+  alerts: {
+    section: 'แจ้งเตือนซ่อมบำรุง',
+    description: 'ติดตามใบแจ้งซ่อม กำหนดการ PM และสถานะการแก้ไข',
+  },
+};
+
+function MainApp() {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+
+  const [activeView, setActiveView] = useState<AppView>('dashboard');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [machines, setMachines] = useState<Machine[]>([]);
+  const [logs, setLogs] = useState<MachineLog[]>([]);
+  const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+
+  // Modals
+  const [machineModalState, setMachineModalState] = useState<{ open: boolean; editing: Machine | null }>({
+    open: false,
+    editing: null,
+  });
+  const [logModalState, setLogModalState] = useState<{ open: boolean; machineId?: string }>({
+    open: false,
+  });
+  const [alertCreateOpen, setAlertCreateOpen] = useState(false);
+  const [alertUpdateTarget, setAlertUpdateTarget] = useState<MaintenanceAlert | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const pushToast = useCallback((kind: 'success' | 'warning', text: string) => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev.slice(-2), { id, kind, text }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 5000);
+  }, []);
+
+  // Boot connection check
+  useEffect(() => {
+    testConnection();
+  }, []);
+
+  // Auth listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthReady(true);
+      if (currentUser) {
+        ensureUserProfile(currentUser).catch((err) => {
+          console.error('Failed to sync user profile:', err);
+        });
+      } else {
+        setMachines([]);
+        setLogs([]);
+        setAlerts([]);
+      }
+    });
+    return unsub;
+  }, []);
+
+  // Real-time Firestore listeners (strictly gated on authReady && uid)
+  const uid = user?.uid;
+  useEffect(() => {
+    if (!authReady || !uid) return;
+    setDataLoading(true);
+    let readyCount = 0;
+    const markLoaded = () => {
+      readyCount += 1;
+      if (readyCount >= 3) setDataLoading(false);
+    };
+
+    const machinesQuery = query(
+      collection(db, 'machines'),
+      where('ownerId', '==', uid),
+      limit(100)
+    );
+    const logsQuery = query(
+      collection(db, 'machine_logs'),
+      where('ownerId', '==', uid),
+      limit(200)
+    );
+    const alertsQuery = query(
+      collection(db, 'maintenance_alerts'),
+      where('ownerId', '==', uid),
+      limit(150)
+    );
+
+    const unsubMachines = onSnapshot(
+      machinesQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<Machine, 'id'>) }))
+          .sort((a, b) => a.code.localeCompare(b.code));
+        setMachines(list);
+        markLoaded();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'machines')
+    );
+
+    const unsubLogs = onSnapshot(
+      logsQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<MachineLog, 'id'>) }))
+          .sort((a, b) => {
+            if (a.logDate !== b.logDate) return b.logDate.localeCompare(a.logDate);
+            const at = a.createdAt?.toMillis?.() ?? 0;
+            const bt = b.createdAt?.toMillis?.() ?? 0;
+            return bt - at;
+          });
+        setLogs(list);
+        markLoaded();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'machine_logs')
+    );
+
+    const unsubAlerts = onSnapshot(
+      alertsQuery,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<MaintenanceAlert, 'id'>) }))
+          .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+        setAlerts(list);
+        markLoaded();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'maintenance_alerts')
+    );
+
+    return () => {
+      unsubMachines();
+      unsubLogs();
+      unsubAlerts();
+    };
+  }, [authReady, uid]);
+
+  const openAlertCount = useMemo(
+    () => alerts.filter((a) => a.status !== 'completed').length,
+    [alerts]
+  );
+  const overdueAlertCount = useMemo(
+    () => alerts.filter((a) => isAlertOverdue(a)).length,
+    [alerts]
+  );
+
+  const formatAuthError = (error: unknown): string => {
+    const msg = error instanceof Error ? error.message : String(error || '');
+    const lower = msg.toLowerCase();
+    if (lower.includes('missing initial state') || lower.includes('missing-initial-state')) {
+      return 'เบราว์เซอร์บล็อกหรือแยกพื้นที่จัดเก็บ sessionStorage ชั่วคราวระหว่างยืนยันตัวตน กรุณากดเปิดแอปในแท็บใหม่ด้านล่างแล้วเข้าสู่ระบบอีกครั้งครับ';
+    }
+    if (lower.includes('popup-closed') || lower.includes('popup_closed')) {
+      return 'ปิดหน้าต่างเข้าสู่ระบบก่อนดำเนินการเสร็จสิ้น';
+    }
+    if (lower.includes('popup-blocked') || lower.includes('popup_failed_to_open')) {
+      return 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปหรือกดเปิดแอปในแท็บใหม่ครับ';
+    }
+    return 'ไม่สามารถเข้าสู่ระบบด้วย Google ได้ กรุณาลองกดวิธีสำรองหรือเปิดแอปในแท็บใหม่ครับ';
+  };
+
+  const handleSignIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      await signInWithGoogle();
+    } catch (error) {
+      console.error('Google Sign-In error:', error);
+      setAuthError(formatAuthError(error));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleFallbackPopupSignIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      await signInWithFirebasePopup();
+    } catch (error) {
+      console.error('Firebase Popup Sign-In error:', error);
+      setAuthError(formatAuthError(error));
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+  };
+
+  const handleLoadSampleData = async () => {
+    if (!uid) return;
+    setSeeding(true);
+    try {
+      await seedSampleFactoryData(uid, user?.displayName || 'ช่างประจำกะ');
+      pushToast('success', 'โหลดข้อมูลตัวอย่าง 6 เครื่องจักร พร้อมรายงานและแจ้งเตือนเรียบร้อยแล้ว');
+    } catch (err) {
+      pushToast('warning', err instanceof Error ? err.message : 'โหลดข้อมูลตัวอย่างไม่สำเร็จ');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleSaveMachine = async (input: MachineFormInput) => {
+    if (!uid) return;
+    if (machineModalState.editing) {
+      await updateMachine(machineModalState.editing.id, input);
+      pushToast('success', `อัปเดตข้อมูลเครื่องจักร ${input.code} แล้ว`);
+    } else {
+      await createMachine(uid, input);
+      pushToast('success', `เพิ่มเครื่องจักร ${input.code} เรียบร้อยแล้ว`);
+    }
+  };
+
+  const handleSaveLog = async (machine: Machine, input: LogFormInput) => {
+    if (!uid) return;
+    const result = await createMachineLogAndSync(uid, machine, input, alerts);
+    if (result.autoAlertCreated) {
+      pushToast(
+        'warning',
+        `บันทึกรายงานแล้ว และสร้างแจ้งเตือนอัตโนมัติ: ${result.autoAlertReason}`
+      );
+    } else {
+      pushToast('success', `บันทึกรายงานเครื่องจักร ${machine.code} เรียบร้อยแล้ว`);
+    }
+  };
+
+  const handleCreateAlert = async (machine: Machine, input: AlertFormInput) => {
+    if (!uid) return;
+    await createMaintenanceAlert(uid, machine, input);
+    pushToast('success', `สร้างใบแจ้งซ่อมสำหรับ ${machine.code} เรียบร้อยแล้ว`);
+  };
+
+  const handleUpdateAlert = async (
+    nextStatus: AlertStatus,
+    resolutionNotes: string,
+    options: { resetMachinePm: boolean; assignedTo: string }
+  ) => {
+    if (!alertUpdateTarget) return;
+    await updateMaintenanceAlertStatus(alertUpdateTarget, nextStatus, resolutionNotes, options);
+    pushToast(
+      'success',
+      nextStatus === 'completed' && options.resetMachinePm
+        ? `ปิดงานซ่อม ${alertUpdateTarget.machineCode} และรีเซ็ตชั่วโมง PM เป็น 0 แล้ว`
+        : `อัปเดตสถานะงานซ่อม ${alertUpdateTarget.machineCode} เรียบร้อยแล้ว`
+    );
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#F4F6F8] flex items-center justify-center p-6">
+        <div className="text-center">
+          <div className="w-8 h-8 border-2 border-[#E2E8F0] border-t-[#0F172A] rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-[#475569]">กำลังเตรียมระบบ...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <AuthGate
+        onSignIn={handleSignIn}
+        onFallbackPopupSignIn={handleFallbackPopupSignIn}
+        error={authError}
+        signingIn={signingIn}
+      />
+    );
+  }
+
+  const headerInfo = VIEW_TITLES[activeView];
+
+  return (
+    <div className="min-h-screen bg-[#F4F6F8] flex">
+      <Sidebar
+        activeView={activeView}
+        onSelectView={setActiveView}
+        openAlertCount={openAlertCount}
+        overdueAlertCount={overdueAlertCount}
+        user={user}
+        onSignOut={handleSignOut}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar inside main workspace */}
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="เปิดเมนู"
+              className="lg:hidden p-2 -ml-2 text-[#475569] hover:text-[#0F172A] rounded-md"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-[17px] font-semibold text-[#0F172A] truncate leading-tight">
+                {headerInfo.section}
+              </h1>
+              <p className="hidden sm:block text-xs text-[#64748B] truncate mt-0.5">
+                {headerInfo.description}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (machines.length === 0) {
+                setMachineModalState({ open: true, editing: null });
+              } else {
+                setLogModalState({ open: true });
+              }
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>{machines.length === 0 ? 'เพิ่มเครื่องจักร' : 'บันทึกรายงาน'}</span>
+          </button>
+        </header>
+
+        {/* Main Viewport */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {dataLoading ? (
+            <div className="space-y-6 animate-pulse">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-28 bg-white border border-[#E2E8F0] rounded-lg" />
+                ))}
+              </div>
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                <div className="xl:col-span-8 h-80 bg-white border border-[#E2E8F0] rounded-lg" />
+                <div className="xl:col-span-4 h-80 bg-white border border-[#E2E8F0] rounded-lg" />
+              </div>
+            </div>
+          ) : (
+            <>
+              {activeView === 'dashboard' && (
+                <DashboardView
+                  machines={machines}
+                  logs={logs}
+                  alerts={alerts}
+                  onAddMachine={() => setMachineModalState({ open: true, editing: null })}
+                  onAddLog={(machineId) => setLogModalState({ open: true, machineId })}
+                  onLoadSampleData={handleLoadSampleData}
+                  seeding={seeding}
+                  onNavigateAlerts={() => setActiveView('alerts')}
+                  onOpenAlertUpdate={(alert) => setAlertUpdateTarget(alert)}
+                />
+              )}
+
+              {activeView === 'machines' && (
+                <MachinesView
+                  machines={machines}
+                  onAddMachine={() => setMachineModalState({ open: true, editing: null })}
+                  onEditMachine={(m) => setMachineModalState({ open: true, editing: m })}
+                  onDeleteMachine={(m) =>
+                    setConfirmTarget({
+                      title: `ลบเครื่องจักร ${m.code}`,
+                      message: `ต้องการลบ "${m.name}" พร้อมประวัติการบันทึกและแจ้งเตือนที่เกี่ยวข้องทั้งหมดหรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้`,
+                      confirmLabel: 'ลบเครื่องจักร',
+                      onConfirm: async () => {
+                        if (!uid) return;
+                        await deleteMachineWithRecords(uid, m.id);
+                        pushToast('success', `ลบเครื่องจักร ${m.code} เรียบร้อยแล้ว`);
+                      },
+                    })
+                  }
+                  onQuickLog={(machineId) => setLogModalState({ open: true, machineId })}
+                />
+              )}
+
+              {activeView === 'logs' && (
+                <LogsView
+                  machines={machines}
+                  logs={logs}
+                  onAddLog={() => setLogModalState({ open: true })}
+                  onDeleteLog={(l) =>
+                    setConfirmTarget({
+                      title: `ลบบันทึกรายงาน ${l.machineCode}`,
+                      message: `ต้องการลบบันทึกการทำงานวันที่ ${l.logDate} ของเครื่อง ${l.machineName} หรือไม่?`,
+                      confirmLabel: 'ลบบันทึก',
+                      onConfirm: async () => {
+                        await deleteMachineLog(l.id);
+                        pushToast('success', 'ลบบันทึกรายงานเรียบร้อยแล้ว');
+                      },
+                    })
+                  }
+                />
+              )}
+
+              {activeView === 'alerts' && (
+                <AlertsView
+                  machines={machines}
+                  alerts={alerts}
+                  onAddAlert={() => setAlertCreateOpen(true)}
+                  onUpdateAlert={(a) => setAlertUpdateTarget(a)}
+                  onDeleteAlert={(a) =>
+                    setConfirmTarget({
+                      title: `ลบใบแจ้งเตือนซ่อมบำรุง`,
+                      message: `ต้องการลบรายการ "${a.title}" ออกจากระบบหรือไม่?`,
+                      confirmLabel: 'ลบรายการ',
+                      onConfirm: async () => {
+                        await deleteMaintenanceAlert(a.id);
+                        pushToast('success', 'ลบใบแจ้งเตือนซ่อมบำรุงเรียบร้อยแล้ว');
+                      },
+                    })
+                  }
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Modals */}
+      {machineModalState.open && (
+        <MachineModal
+          editing={machineModalState.editing}
+          onClose={() => setMachineModalState({ open: false, editing: null })}
+          onSave={handleSaveMachine}
+        />
+      )}
+
+      {logModalState.open && machines.length > 0 && (
+        <LogModal
+          machines={machines}
+          defaultMachineId={logModalState.machineId}
+          defaultOperator={user.displayName || 'พนักงานควบคุมเครื่อง'}
+          onClose={() => setLogModalState({ open: false })}
+          onSave={handleSaveLog}
+        />
+      )}
+
+      {alertCreateOpen && machines.length > 0 && (
+        <AlertCreateModal
+          machines={machines}
+          onClose={() => setAlertCreateOpen(false)}
+          onSave={handleCreateAlert}
+        />
+      )}
+
+      {alertUpdateTarget && (
+        <AlertUpdateModal
+          alert={alertUpdateTarget}
+          onClose={() => setAlertUpdateTarget(null)}
+          onUpdate={handleUpdateAlert}
+        />
+      )}
+
+      {confirmTarget && (
+        <ConfirmModal
+          title={confirmTarget.title}
+          message={confirmTarget.message}
+          confirmLabel={confirmTarget.confirmLabel}
+          onClose={() => setConfirmTarget(null)}
+          onConfirm={confirmTarget.onConfirm}
+        />
+      )}
+
+      {/* Toast stack */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className="pointer-events-auto bg-white border border-[#E2E8F0] rounded-md shadow-lg px-4 py-3 flex items-start gap-2.5 text-sm text-[#0F172A]"
+              role="status"
+            >
+              {t.kind === 'warning' ? (
+                <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+              )}
+              <span className="flex-1 text-xs leading-relaxed">{t.text}</span>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
+                aria-label="ปิดการแจ้งเตือน"
+                className="text-[#94A3B8] hover:text-[#475569] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MainApp />
+    </ErrorBoundary>
+  );
+}

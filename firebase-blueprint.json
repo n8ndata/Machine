@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile isolated per authenticated user",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "User display name"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150,
+          "description": "User email address (private PII)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Machine": {
+      "title": "Machine",
+      "description": "Factory machine asset with preventive maintenance thresholds and live status",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "^[A-Za-z0-9\\-_]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "zone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["running", "warning", "down", "idle"]
+        },
+        "pmIntervalHours": {
+          "type": "number"
+        },
+        "accumulatedHours": {
+          "type": "number"
+        },
+        "hoursSinceLastPm": {
+          "type": "number"
+        },
+        "tempLimitC": {
+          "type": "number"
+        },
+        "vibrationLimitMmS": {
+          "type": "number"
+        },
+        "lastMaintenanceDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "lastLogDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "code",
+        "name",
+        "zone",
+        "category",
+        "model",
+        "status",
+        "pmIntervalHours",
+        "accumulatedHours",
+        "hoursSinceLastPm",
+        "tempLimitC",
+        "vibrationLimitMmS",
+        "lastMaintenanceDate",
+        "lastLogDate",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MachineLog": {
+      "title": "MachineLog",
+      "description": "Shift operation and telemetry inspection log linked to a machine",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "machineName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "logDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["morning", "afternoon", "night"]
+        },
+        "operatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["running", "warning", "down", "idle"]
+        },
+        "runningHours": {
+          "type": "number"
+        },
+        "downtimeHours": {
+          "type": "number"
+        },
+        "outputUnits": {
+          "type": "number"
+        },
+        "defectUnits": {
+          "type": "number"
+        },
+        "temperatureC": {
+          "type": "number"
+        },
+        "vibrationMmS": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "machineId",
+        "machineCode",
+        "machineName",
+        "logDate",
+        "shift",
+        "operatorName",
+        "status",
+        "runningHours",
+        "downtimeHours",
+        "outputUnits",
+        "defectUnits",
+        "temperatureC",
+        "vibrationMmS",
+        "notes",
+        "createdAt"
+      ]
+    },
+    "MaintenanceAlert": {
+      "title": "MaintenanceAlert",
+      "description": "Preventive and corrective maintenance alert/work order ticket",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "machineCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "machineName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "alertType": {
+          "type": "string",
+          "enum": ["preventive", "corrective", "inspection"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["critical", "high", "normal"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "completed"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "assignedTo": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "resolutionNotes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "resolvedAt": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "machineId",
+        "machineCode",
+        "machineName",
+        "alertType",
+        "priority",
+        "status",
+        "title",
+        "description",
+        "dueDate",
+        "assignedTo",
+        "resolutionNotes",
+        "resolvedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Isolated private profile document for each authenticated user"
+    },
+    "/machines/{machineId}": {
+      "schema": { "$ref": "#/entities/Machine" },
+      "description": "Factory machine inventory and PM thresholds owned by user"
+    },
+    "/machine_logs/{logId}": {
+      "schema": { "$ref": "#/entities/MachineLog" },
+      "description": "Shift operation logs referencing an existing machine owned by user"
+    },
+    "/maintenance_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/MaintenanceAlert" },
+      "description": "Maintenance alerts and repair work orders referencing an existing machine owned by user"
+    }
+  }
+}

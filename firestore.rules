@@ -1,0 +1,272 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Primitives ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDateString(s) {
+      return s is string && s.size() == 10 && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptionalDateString(s) {
+      return s is string && s.size() <= 20 && (s.size() == 0 || s.matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
+    function isValidMachineStatus(s) {
+      return s is string && s in ['running', 'warning', 'down', 'idle'];
+    }
+
+    function isValidShift(s) {
+      return s is string && s in ['morning', 'afternoon', 'night'];
+    }
+
+    function isValidAlertType(s) {
+      return s is string && s in ['preventive', 'corrective', 'inspection'];
+    }
+
+    function isValidPriority(s) {
+      return s is string && s in ['critical', 'high', 'normal'];
+    }
+
+    function isValidAlertStatus(s) {
+      return s is string && s in ['open', 'in_progress', 'completed'];
+    }
+
+    // === Validation Blueprints ===
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMachine(data) {
+      return data.keys().hasAll([
+          'ownerId', 'code', 'name', 'zone', 'category', 'model', 'status',
+          'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
+          'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'lastLogDate',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'code', 'name', 'zone', 'category', 'model', 'status',
+          'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
+          'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'lastLogDate',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 24 && data.code.matches('^[A-Za-z0-9\\-_]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.zone is string && data.zone.size() >= 1 && data.zone.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.model is string && data.model.size() <= 100
+        && isValidMachineStatus(data.status)
+        && data.pmIntervalHours is number && data.pmIntervalHours > 0 && data.pmIntervalHours <= 50000
+        && data.accumulatedHours is number && data.accumulatedHours >= 0 && data.accumulatedHours <= 1000000
+        && data.hoursSinceLastPm is number && data.hoursSinceLastPm >= 0 && data.hoursSinceLastPm <= 1000000
+        && data.tempLimitC is number && data.tempLimitC > 0 && data.tempLimitC <= 500
+        && data.vibrationLimitMmS is number && data.vibrationLimitMmS > 0 && data.vibrationLimitMmS <= 100
+        && isValidOptionalDateString(data.lastMaintenanceDate)
+        && isValidOptionalDateString(data.lastLogDate)
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMachineLog(data) {
+      return data.keys().hasAll([
+          'ownerId', 'machineId', 'machineCode', 'machineName', 'logDate',
+          'shift', 'operatorName', 'status', 'runningHours', 'downtimeHours',
+          'outputUnits', 'defectUnits', 'temperatureC', 'vibrationMmS', 'notes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'machineId', 'machineCode', 'machineName', 'logDate',
+          'shift', 'operatorName', 'status', 'runningHours', 'downtimeHours',
+          'outputUnits', 'defectUnits', 'temperatureC', 'vibrationMmS', 'notes', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.machineId)
+        && data.machineCode is string && data.machineCode.size() >= 1 && data.machineCode.size() <= 24
+        && data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 120
+        && isValidDateString(data.logDate)
+        && isValidShift(data.shift)
+        && data.operatorName is string && data.operatorName.size() >= 1 && data.operatorName.size() <= 80
+        && isValidMachineStatus(data.status)
+        && data.runningHours is number && data.runningHours >= 0 && data.runningHours <= 24
+        && data.downtimeHours is number && data.downtimeHours >= 0 && data.downtimeHours <= 24
+        && data.outputUnits is number && data.outputUnits >= 0 && data.outputUnits <= 1000000
+        && data.defectUnits is number && data.defectUnits >= 0 && data.defectUnits <= 1000000
+        && data.temperatureC is number && data.temperatureC >= 0 && data.temperatureC <= 500
+        && data.vibrationMmS is number && data.vibrationMmS >= 0 && data.vibrationMmS <= 100
+        && data.notes is string && data.notes.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMaintenanceAlert(data) {
+      return data.keys().hasAll([
+          'ownerId', 'machineId', 'machineCode', 'machineName', 'alertType',
+          'priority', 'status', 'title', 'description', 'dueDate',
+          'assignedTo', 'resolutionNotes', 'resolvedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'machineId', 'machineCode', 'machineName', 'alertType',
+          'priority', 'status', 'title', 'description', 'dueDate',
+          'assignedTo', 'resolutionNotes', 'resolvedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.machineId)
+        && data.machineCode is string && data.machineCode.size() >= 1 && data.machineCode.size() <= 24
+        && data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 120
+        && isValidAlertType(data.alertType)
+        && isValidPriority(data.priority)
+        && isValidAlertStatus(data.status)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.description is string && data.description.size() <= 600
+        && isValidDateString(data.dueDate)
+        && data.assignedTo is string && data.assignedTo.size() <= 80
+        && data.resolutionNotes is string && data.resolutionNotes.size() <= 600
+        && isValidOptionalDateString(data.resolvedAt)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function machineOwnedByCaller(machineId) {
+      return exists(/databases/$(database)/documents/machines/$(machineId))
+        && get(/databases/$(database)/documents/machines/$(machineId)).data.ownerId == request.auth.uid;
+    }
+
+    // === 1. Users (Private PII) ===
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // === 2. Machines ===
+    match /machines/{machineId} {
+      allow get: if isSignedIn() && isValidId(machineId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(machineId)
+        && isValidMachine(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(machineId)
+        && isValidMachine(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit machine specs / details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'code', 'name', 'zone', 'category', 'model', 'status',
+            'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
+            'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'notes', 'updatedAt'
+          ]) ||
+          // Action 2: Sync from shift operation log
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'accumulatedHours', 'hoursSinceLastPm', 'lastLogDate', 'updatedAt'
+          ]) ||
+          // Action 3: Reset PM counter upon completed maintenance
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'hoursSinceLastPm', 'lastMaintenanceDate', 'status', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(machineId) && existing().ownerId == request.auth.uid;
+    }
+
+    // === 3. Machine Logs ===
+    match /machine_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidMachineLog(incoming())
+        && incoming().createdAt == request.time
+        && machineOwnedByCaller(incoming().machineId);
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(logId) && existing().ownerId == request.auth.uid;
+    }
+
+    // === 4. Maintenance Alerts ===
+    match /maintenance_alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(alertId)
+        && isValidMaintenanceAlert(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && machineOwnedByCaller(incoming().machineId);
+      allow update: if isVerified()
+        && isValidId(alertId)
+        && isValidMaintenanceAlert(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'completed'
+        && incoming().ownerId == existing().ownerId
+        && incoming().machineId == existing().machineId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Progress status / assign / update details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'priority', 'assignedTo', 'description', 'dueDate', 'title', 'resolutionNotes', 'resolvedAt', 'updatedAt'
+          ]) ||
+          // Action 2: Quick status & resolution update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'resolutionNotes', 'resolvedAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

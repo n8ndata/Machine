@@ -1,0 +1,6 @@
+{
+  "name": "MachLog — ระบบติดตามและซ่อมบำรุงเครื่องจักร",
+  "description": "เว็บแอปพลิเคชันสำหรับลงบันทึกรายงานเครื่องจักรในโรงงาน ติดตามสถานะการทำงาน แจ้งเตือนการซ่อมบำรุง พร้อมแดชบอร์ดสรุปกราฟวิเคราะห์ประสิทธิภาพ",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
