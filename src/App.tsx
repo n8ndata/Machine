@@ -51,6 +51,7 @@ import type {
   MachineLog,
   MaintenanceAlert,
   Team,
+  TeamMember,
   TeamRole,
 } from './types';
 
@@ -118,6 +119,7 @@ function MainApp() {
   const [dataLoading, setDataLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
+  // Modals
   const [machineModalState, setMachineModalState] = useState<{ open: boolean; editing: Machine | null }>({
     open: false,
     editing: null,
@@ -144,10 +146,12 @@ function MainApp() {
     }, 5000);
   }, []);
 
+  // Boot connection check
   useEffect(() => {
     testConnection();
   }, []);
 
+  // Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -181,8 +185,8 @@ function MainApp() {
   }, []);
 
   const effectiveUser: User | null = demoMode ? DEMO_USER : user;
-  const isReady = demoMode || authReady;
 
+  // Persist current team selection
   useEffect(() => {
     try {
       if (currentTeamId) window.localStorage.setItem('machlog_current_team', currentTeamId);
@@ -192,6 +196,7 @@ function MainApp() {
     }
   }, [currentTeamId]);
 
+  // Load my role for current team
   useEffect(() => {
     if (demoMode || !user || !currentTeamId) {
       setMyRole(null);
@@ -202,7 +207,10 @@ function MainApp() {
       .then((m) => setMyRole(m ? m.role : null))
       .catch(() => setMyRole(null));
   }, [demoMode, user, currentTeamId]);
+  const isReady = demoMode || authReady;
+  const canEdit = demoMode || myRole !== 'viewer';
 
+  // Real-time data listeners (strictly gated on uid / team)
   const uid = effectiveUser?.uid;
   useEffect(() => {
     if (!uid) return;
@@ -376,6 +384,7 @@ function MainApp() {
       await (demoMode
         ? demoService.seedDemoData(uid, effectiveUser?.displayName || 'ช่างประจำกะ')
         : seedSampleFactoryData(currentTeamId!, uid, effectiveUser?.displayName || 'ช่างประจำกะ'));
+      // reload teams list after potential changes (no-op here)
       pushToast('success', 'โหลดข้อมูลตัวอย่าง 6 เครื่องจักร พร้อมรายงานและแจ้งเตือนเรียบร้อยแล้ว');
     } catch (err) {
       pushToast('warning', err instanceof Error ? err.message : 'โหลดข้อมูลตัวอย่างไม่สำเร็จ');
@@ -492,6 +501,7 @@ function MainApp() {
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar inside main workspace */}
         <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -512,22 +522,25 @@ function MainApp() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (machines.length === 0) {
-                setMachineModalState({ open: true, editing: null });
-              } else {
-                setLogModalState({ open: true });
-              }
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>{machines.length === 0 ? 'เพิ่มเครื่องจักร' : 'บันทึกรายงาน'}</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                if (machines.length === 0) {
+                  setMachineModalState({ open: true, editing: null });
+                } else {
+                  setLogModalState({ open: true });
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>{machines.length === 0 ? 'เพิ่มเครื่องจักร' : 'บันทึกรายงาน'}</span>
+            </button>
+          )}
         </header>
 
+        {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {!demoMode && pendingInvites.length > 0 && (
             <div className="mb-4 flex items-center justify-between gap-3 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md">
@@ -568,6 +581,7 @@ function MainApp() {
                   seeding={seeding}
                   onNavigateAlerts={() => setActiveView('alerts')}
                   onOpenAlertUpdate={(alert) => setAlertUpdateTarget(alert)}
+                  canEdit={canEdit}
                 />
               )}
 
@@ -593,6 +607,7 @@ function MainApp() {
                     })
                   }
                   onQuickLog={(machineId) => setLogModalState({ open: true, machineId })}
+                  canEdit={canEdit}
                 />
               )}
 
@@ -616,6 +631,7 @@ function MainApp() {
                       },
                     })
                   }
+                  canEdit={canEdit}
                 />
               )}
 
@@ -640,6 +656,7 @@ function MainApp() {
                       },
                     })
                   }
+                  canEdit={canEdit}
                 />
               )}
             </>
@@ -647,6 +664,7 @@ function MainApp() {
         </main>
       </div>
 
+      {/* Modals */}
       {machineModalState.open && (
         <MachineModal
           editing={machineModalState.editing}
@@ -691,6 +709,7 @@ function MainApp() {
         />
       )}
 
+      {/* Team manager modal */}
       <TeamManagerModal
         open={teamManagerOpen}
         onClose={() => setTeamManagerOpen(false)}
@@ -710,6 +729,7 @@ function MainApp() {
         }}
       />
 
+      {/* Toast stack */}
       {toasts.length > 0 && (
         <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
           {toasts.map((t) => (
