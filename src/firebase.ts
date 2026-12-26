@@ -205,7 +205,12 @@ export function describeFirestoreError(error: unknown): string {
     const parsed = JSON.parse(raw) as { error?: string; operationType?: string; path?: string };
     if (parsed && typeof parsed.error === 'string') {
       const detail = parsed.error;
-      if (detail.includes('permission-denied') || detail.includes('PERMISSION_DENIED')) {
+      if (
+        detail.toLowerCase().includes('permission-denied') ||
+        detail.toLowerCase().includes('permission_denied') ||
+        detail.toLowerCase().includes('insufficient permissions') ||
+        detail.toLowerCase().includes('permission denied')
+      ) {
         return 'ไม่มีสิทธิ์ดำเนินการนี้ (Permission denied) กรุณาตรวจสอบว่าบัญชีของคุณเป็นสมาชิกทีมที่มีสิทธิ์แก้ไข และ rules ถูก deploy ล่าสุดแล้ว';
       }
       if (detail.includes('not-found') || detail.includes('NOT_FOUND')) {
