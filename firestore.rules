@@ -54,7 +54,7 @@ service cloud.firestore {
     }
 
     function isValidShift(s) {
-      return s is string && s in ['morning', 'afternoon', 'night'];
+      return s is string && s in ['DAY', 'NIGHT'];
     }
 
     function isValidAlertType(s) {

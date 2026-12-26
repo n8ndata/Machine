@@ -168,7 +168,7 @@
         },
         "shift": {
           "type": "string",
-          "enum": ["morning", "afternoon", "night"]
+          "enum": ["DAY", "NIGHT"]
         },
         "operatorName": {
           "type": "string",

@@ -88,9 +88,8 @@ export function LogsView({ machines, logs, onAddLog, onDeleteLog, canEdit = true
             className="px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-md text-[#0F172A] cursor-pointer"
           >
             <option value="all">ทุกกะการทำงาน</option>
-            <option value="morning">กะเช้า</option>
-            <option value="afternoon">กะบ่าย</option>
-            <option value="night">กะดึก</option>
+            <option value="DAY">เช้า (DAY)</option>
+            <option value="NIGHT">กะดึก (NIGHT)</option>
           </select>
         </div>
 
@@ -173,7 +172,7 @@ export function LogsView({ machines, logs, onAddLog, onDeleteLog, canEdit = true
                           {formatThaiDate(l.logDate)}
                         </p>
                         <p className="text-[11px] text-[#64748B] mt-0.5">
-                          {SHIFT_SHORT_LABELS[l.shift]}
+                          {SHIFT_SHORT_LABELS[l.shift as ShiftType] ?? l.shift}
                         </p>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">

@@ -149,7 +149,7 @@ export function buildSampleFactoryData(operatorFallback: string): SampleFactoryB
   ];
 
   const logs: SampleLogSeed[] = [];
-  const shifts: ShiftType[] = ['morning', 'afternoon'];
+  const shifts: ShiftType[] = ['DAY', 'NIGHT'];
 
   for (let dayOffset = -9; dayOffset <= 0; dayOffset++) {
     const dateStr = offsetIsoDate(dayOffset);

@@ -98,6 +98,8 @@ export function exportLogsToCsv(logs: MachineLog[]): void {
     'หมายเหตุ',
   ];
   const shiftMap: Record<string, string> = {
+    DAY: 'เช้า (DAY)',
+    NIGHT: 'กะดึก (NIGHT)',
     morning: 'กะเช้า',
     afternoon: 'กะบ่าย',
     night: 'กะดึก',

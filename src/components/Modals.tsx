@@ -378,7 +378,7 @@ export function LogModal({
   const [form, setForm] = useState<LogFormInput>({
     machineId: defaultMachineId || selectableMachines[0]?.id || '',
     logDate: todayIsoDate(),
-    shift: 'morning',
+    shift: 'DAY',
     operatorName: defaultOperator,
     status: 'running',
     runningHours: 7.5,

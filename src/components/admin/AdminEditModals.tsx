@@ -73,7 +73,7 @@ export function LogEditModal({
 }) {
   const [form, setForm] = useState<AdminLogInput>({
     logDate: log.logDate || todayIsoDate(),
-    shift: log.shift || 'morning',
+    shift: (log.shift as ShiftType) || 'DAY',
     operatorName: log.operatorName || '',
     status: log.status || 'running',
     runningHours: log.runningHours ?? 0,

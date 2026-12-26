@@ -6,7 +6,6 @@ import {
   ALERT_STATUS_META,
   ALERT_TYPE_LABELS,
   MACHINE_STATUS_META,
-  SHIFT_SHORT_LABELS,
 } from '../../lib/constants';
 import type { AdminData, UserProfile } from '../../lib/adminService';
 import type {
@@ -118,8 +117,15 @@ export function buildTeamNameMap(teams: Team[]): (teamId?: string | null) => str
   };
 }
 
-export function shiftLabel(shift?: ShiftType): string {
-  return shift ? SHIFT_SHORT_LABELS[shift] || shift : '—';
+export function shiftLabel(shift?: string): string {
+  const map: Record<string, string> = {
+    DAY: 'เช้า',
+    NIGHT: 'กะดึก',
+    morning: 'กะเช้า',
+    afternoon: 'กะบ่าย',
+    night: 'กะดึก',
+  };
+  return shift ? map[shift] || shift : '—';
 }
 
 export function alertTypeLabel(type?: string): string {

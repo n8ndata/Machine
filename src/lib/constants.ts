@@ -45,15 +45,13 @@ export const MACHINE_STATUS_META: Record<
 };
 
 export const SHIFT_LABELS: Record<ShiftType, string> = {
-  morning: 'กะเช้า (08:00–16:00)',
-  afternoon: 'กะบ่าย (16:00–00:00)',
-  night: 'กะดึก (00:00–08:00)',
+  DAY: 'เช้า (DAY)',
+  NIGHT: 'กะดึก (NIGHT)',
 };
 
 export const SHIFT_SHORT_LABELS: Record<ShiftType, string> = {
-  morning: 'กะเช้า',
-  afternoon: 'กะบ่าย',
-  night: 'กะดึก',
+  DAY: 'เช้า',
+  NIGHT: 'กะดึก',
 };
 
 export const ALERT_TYPE_LABELS: Record<AlertType, string> = {

@@ -1,7 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export type MachineStatus = 'running' | 'warning' | 'down' | 'idle';
-export type ShiftType = 'morning' | 'afternoon' | 'night';
+export type ShiftType = 'DAY' | 'NIGHT';
 export type AlertType = 'preventive' | 'corrective' | 'inspection';
 export type AlertPriority = 'critical' | 'high' | 'normal';
 export type AlertStatus = 'open' | 'in_progress' | 'completed';
