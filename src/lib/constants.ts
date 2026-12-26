@@ -98,5 +98,9 @@ export const DEFAULT_CATEGORIES = [
   'สายพานลำเลียง',
 ];
 
-export const HERO_IMAGE_PATH = '/src/assets/images/factory_hero_cnc_1798077820519.jpg';
-export const MAINTENANCE_IMAGE_PATH = '/src/assets/images/maintenance_inspection_1798077822625.jpg';
+// Prefix with Vite's base URL so the images also load on GitHub Pages subpaths
+// such as https://<user>.github.io/<repo>/.
+const ASSET_BASE = import.meta.env.BASE_URL;
+
+export const HERO_IMAGE_PATH = `${ASSET_BASE}src/assets/images/factory_hero_cnc_1798077820519.jpg`;
+export const MAINTENANCE_IMAGE_PATH = `${ASSET_BASE}src/assets/images/maintenance_inspection_1798077822625.jpg`;
