@@ -28,6 +28,7 @@ import { ADMIN_TABS, buildTeamNameMap, type AdminActions, type AdminTab } from '
 import { OverviewPanel, ActivityPanel } from './admin/OverviewPanel';
 import { TeamsPanel, UsersPanel } from './admin/PeoplePanels';
 import { AlertsPanel, LogsPanel, MachinesPanel } from './admin/AssetPanels';
+import { MachinesShiftPanel } from './admin/MachinesShiftPanel';
 import {
   AlertEditModal,
   InvitationEditModal,
@@ -71,6 +72,7 @@ const SEARCH_PLACEHOLDER: Record<AdminTab, string> = {
   logs: 'ค้นหาเครื่อง ผู้บันทึก วันที่ หมายเหตุ หรือทีม...',
   alerts: 'ค้นหาเครื่อง หัวข้อ ผู้รับผิดชอบ หรือทีม...',
   activity: 'ค้นหากิจกรรม ผู้ดำเนินการ หรือรายละเอียด...',
+  machinesShift: 'ค้นหาชื่อเครื่องจักร หรืออัปเดตระดับกะ',
 };
 
 export function AdminView({ currentUid, currentEmail, onToast, onAccessLost }: AdminViewProps) {
@@ -439,6 +441,7 @@ export function AdminView({ currentUid, currentEmail, onToast, onAccessLost }: A
       {tab === 'machines' && <MachinesPanel {...panelProps} />}
       {tab === 'logs' && <LogsPanel {...panelProps} />}
       {tab === 'alerts' && <AlertsPanel {...panelProps} />}
+      {tab === 'machinesShift' && <MachinesShiftPanel />}
       {tab === 'activity' && <ActivityPanel {...panelProps} />}
 
       {confirmTarget && (

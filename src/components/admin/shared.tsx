@@ -29,13 +29,15 @@ export type AdminTab =
   | 'machines'
   | 'logs'
   | 'alerts'
-  | 'activity';
+  | 'activity'
+  | 'machinesShift';
 
 export const ADMIN_TABS: Array<{ id: AdminTab; label: string }> = [
   { id: 'overview', label: 'ภาพรวม' },
   { id: 'teams', label: 'สายงาน / ทีม' },
   { id: 'users', label: 'ผู้ใช้งาน' },
   { id: 'machines', label: 'เครื่องจักร' },
+  { id: 'machinesShift', label: 'เครื่องจักร (กะ)' },
   { id: 'logs', label: 'บันทึกการทำงาน' },
   { id: 'alerts', label: 'ใบแจ้งซ่อม' },
   { id: 'activity', label: 'กิจกรรมการใช้งาน' },

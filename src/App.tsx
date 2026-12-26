@@ -82,6 +82,10 @@ const VIEW_TITLES: Record<AppView, { section: string; description: string }> = {
     section: 'แจ้งเตือนซ่อมบำรุง',
     description: 'ติดตามใบแจ้งซ่อม กำหนดการ PM และสถานะการแก้ไข',
   },
+  machinesShift: {
+    section: 'เครื่องจักร (กะ)',
+    description: 'ดึงรายชื่อเครื่องจักรจาก Google Sheet และแสดงกะเช้า/กะดึก',
+  },
   admin: {
     section: 'ระบบหลังบ้าน (Super Admin)',
     description: 'ดูรายละเอียด แก้ไข และลบข้อมูลทั้งหมดของทุกทีม ทุกสายงาน และทุกการใช้งานในระบบ',
