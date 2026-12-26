@@ -22,12 +22,14 @@ import {
   testConnection,
 } from './firebase';
 import * as cloudService from './lib/firestoreService';
+import * as teamService from './lib/teamService';
 import * as demoService from './lib/demoStore';
 import { seedSampleFactoryData } from './lib/seedData';
 import { isAlertOverdue } from './lib/utils';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
 import { Sidebar } from './components/Sidebar';
+import { TeamManagerModal } from './components/TeamManagerModal';
 import { DashboardView } from './components/DashboardView';
 import { MachinesView } from './components/MachinesView';
 import { LogsView } from './components/LogsView';
@@ -48,6 +50,8 @@ import type {
   MachineFormInput,
   MachineLog,
   MaintenanceAlert,
+  Team,
+  TeamRole,
 } from './types';
 
 interface ToastMessage {
@@ -91,6 +95,20 @@ function MainApp() {
   const [demoMode, setDemoMode] = useState<boolean>(() => demoService.isDemoModeEnabled());
   const service = demoMode ? demoService : cloudService;
 
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [currentTeamId, setCurrentTeamId] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem('machlog_current_team') || null;
+    } catch {
+      return null;
+    }
+  });
+  const [myRole, setMyRole] = useState<TeamRole | null>(null);
+  const [pendingInvites, setPendingInvites] = useState<
+    { id: string; teamId: string; email: string; role: TeamRole }[]
+  >([]);
+  const [teamManagerOpen, setTeamManagerOpen] = useState(false);
+
   const [activeView, setActiveView] = useState<AppView>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -100,7 +118,6 @@ function MainApp() {
   const [dataLoading, setDataLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
-  // Modals
   const [machineModalState, setMachineModalState] = useState<{ open: boolean; editing: Machine | null }>({
     open: false,
     editing: null,
@@ -127,12 +144,10 @@ function MainApp() {
     }, 5000);
   }, []);
 
-  // Boot connection check
   useEffect(() => {
     testConnection();
   }, []);
 
-  // Auth listener
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -141,6 +156,21 @@ function MainApp() {
         cloudService.ensureUserProfile(currentUser).catch((err) => {
           console.error('Failed to sync user profile:', err);
         });
+        if (!demoMode) {
+          teamService
+            .ensureDefaultTeam(currentUser)
+            .then(async (tid) => {
+              await teamService.migrateUserDataToTeam(currentUser.uid, tid);
+              const list = await teamService.listMyTeams(currentUser.uid);
+              setTeams(list);
+              setCurrentTeamId((prev) => prev || tid);
+              const invites = await teamService.listPendingInvites(currentUser.email || '');
+              setPendingInvites(
+                invites.map((i) => ({ id: i.id, teamId: i.teamId, email: i.email, role: i.role }))
+              );
+            })
+            .catch((err) => console.error('Team init failed:', err));
+        }
       } else if (!demoService.isDemoModeEnabled()) {
         setMachines([]);
         setLogs([]);
@@ -153,10 +183,30 @@ function MainApp() {
   const effectiveUser: User | null = demoMode ? DEMO_USER : user;
   const isReady = demoMode || authReady;
 
-  // Real-time data listeners (strictly gated on uid)
+  useEffect(() => {
+    try {
+      if (currentTeamId) window.localStorage.setItem('machlog_current_team', currentTeamId);
+      else window.localStorage.removeItem('machlog_current_team');
+    } catch {
+      // ignore
+    }
+  }, [currentTeamId]);
+
+  useEffect(() => {
+    if (demoMode || !user || !currentTeamId) {
+      setMyRole(null);
+      return;
+    }
+    teamService
+      .getMyMembership(currentTeamId, user.uid)
+      .then((m) => setMyRole(m ? m.role : null))
+      .catch(() => setMyRole(null));
+  }, [demoMode, user, currentTeamId]);
+
   const uid = effectiveUser?.uid;
   useEffect(() => {
     if (!uid) return;
+    if (!demoMode && !currentTeamId) return;
     setDataLoading(true);
 
     if (demoMode) {
@@ -179,6 +229,7 @@ function MainApp() {
       return unsubDemo;
     }
 
+    const teamId = currentTeamId as string;
     let readyCount = 0;
     const markLoaded = () => {
       readyCount += 1;
@@ -187,17 +238,17 @@ function MainApp() {
 
     const machinesQuery = query(
       collection(db, 'machines'),
-      where('ownerId', '==', uid),
+      where('teamId', '==', teamId),
       limit(100)
     );
     const logsQuery = query(
       collection(db, 'machine_logs'),
-      where('ownerId', '==', uid),
+      where('teamId', '==', teamId),
       limit(200)
     );
     const alertsQuery = query(
       collection(db, 'maintenance_alerts'),
-      where('ownerId', '==', uid),
+      where('teamId', '==', teamId),
       limit(150)
     );
 
@@ -247,7 +298,7 @@ function MainApp() {
       unsubLogs();
       unsubAlerts();
     };
-  }, [uid, demoMode]);
+  }, [uid, demoMode, currentTeamId]);
 
   const openAlertCount = useMemo(
     () => alerts.filter((a) => a.status !== 'completed').length,
@@ -324,7 +375,7 @@ function MainApp() {
     try {
       await (demoMode
         ? demoService.seedDemoData(uid, effectiveUser?.displayName || 'ช่างประจำกะ')
-        : seedSampleFactoryData(uid, effectiveUser?.displayName || 'ช่างประจำกะ'));
+        : seedSampleFactoryData(currentTeamId!, uid, effectiveUser?.displayName || 'ช่างประจำกะ'));
       pushToast('success', 'โหลดข้อมูลตัวอย่าง 6 เครื่องจักร พร้อมรายงานและแจ้งเตือนเรียบร้อยแล้ว');
     } catch (err) {
       pushToast('warning', err instanceof Error ? err.message : 'โหลดข้อมูลตัวอย่างไม่สำเร็จ');
@@ -336,17 +387,27 @@ function MainApp() {
   const handleSaveMachine = async (input: MachineFormInput) => {
     if (!uid) return;
     if (machineModalState.editing) {
-      await service.updateMachine(machineModalState.editing.id, input);
+      if (demoMode) {
+        await demoService.updateMachine(machineModalState.editing.id, input);
+      } else {
+        await cloudService.updateMachine(machineModalState.editing.id, input);
+      }
       pushToast('success', `อัปเดตข้อมูลเครื่องจักร ${input.code} แล้ว`);
     } else {
-      await service.createMachine(uid, input);
+      if (demoMode) {
+        await demoService.createMachine(uid, input);
+      } else {
+        await cloudService.createMachine(currentTeamId!, uid, input);
+      }
       pushToast('success', `เพิ่มเครื่องจักร ${input.code} เรียบร้อยแล้ว`);
     }
   };
 
   const handleSaveLog = async (machine: Machine, input: LogFormInput) => {
     if (!uid) return;
-    const result = await service.createMachineLogAndSync(uid, machine, input, alerts);
+    const result = demoMode
+      ? await demoService.createMachineLogAndSync(uid, machine, input, alerts)
+      : await cloudService.createMachineLogAndSync(currentTeamId!, uid, machine, input, alerts);
     if (result.autoAlertCreated) {
       pushToast(
         'warning',
@@ -359,7 +420,11 @@ function MainApp() {
 
   const handleCreateAlert = async (machine: Machine, input: AlertFormInput) => {
     if (!uid) return;
-    await service.createMaintenanceAlert(uid, machine, input);
+    if (demoMode) {
+      await demoService.createMaintenanceAlert(uid, machine, input);
+    } else {
+      await cloudService.createMaintenanceAlert(currentTeamId!, uid, machine, input);
+    }
     pushToast('success', `สร้างใบแจ้งซ่อมสำหรับ ${machine.code} เรียบร้อยแล้ว`);
   };
 
@@ -369,7 +434,11 @@ function MainApp() {
     options: { resetMachinePm: boolean; assignedTo: string }
   ) => {
     if (!alertUpdateTarget) return;
-    await service.updateMaintenanceAlertStatus(alertUpdateTarget, nextStatus, resolutionNotes, options);
+    if (demoMode) {
+      await demoService.updateMaintenanceAlertStatus(alertUpdateTarget, nextStatus, resolutionNotes, options);
+    } else {
+      await cloudService.updateMaintenanceAlertStatus(alertUpdateTarget, nextStatus, resolutionNotes, options);
+    }
     pushToast(
       'success',
       nextStatus === 'completed' && options.resetMachinePm
@@ -415,10 +484,14 @@ function MainApp() {
         onSignOut={handleSignOut}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        teams={teams}
+        currentTeamId={currentTeamId}
+        myRole={myRole}
+        onSwitchTeam={(id) => setCurrentTeamId(id)}
+        onOpenTeamManager={() => setTeamManagerOpen(true)}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar inside main workspace */}
         <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -455,8 +528,21 @@ function MainApp() {
           </button>
         </header>
 
-        {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
+          {!demoMode && pendingInvites.length > 0 && (
+            <div className="mb-4 flex items-center justify-between gap-3 px-4 py-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-md">
+              <p className="text-xs text-[#1D4ED8]">
+                คุณมีคำเชิญเข้าร่วมทีม {pendingInvites.length} รายการ รอการตอบรับ
+              </p>
+              <button
+                type="button"
+                onClick={() => setTeamManagerOpen(true)}
+                className="text-xs font-medium text-[#1D4ED8] underline shrink-0"
+              >
+                ดูคำเชิญ
+              </button>
+            </div>
+          )}
           {dataLoading ? (
             <div className="space-y-6 animate-pulse">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -497,7 +583,11 @@ function MainApp() {
                       confirmLabel: 'ลบเครื่องจักร',
                       onConfirm: async () => {
                         if (!uid) return;
-                        await service.deleteMachineWithRecords(uid, m.id);
+                        if (demoMode) {
+                          await demoService.deleteMachineWithRecords(uid, m.id);
+                        } else {
+                          await cloudService.deleteMachineWithRecords(currentTeamId!, uid, m.id);
+                        }
                         pushToast('success', `ลบเครื่องจักร ${m.code} เรียบร้อยแล้ว`);
                       },
                     })
@@ -517,7 +607,11 @@ function MainApp() {
                       message: `ต้องการลบบันทึกการทำงานวันที่ ${l.logDate} ของเครื่อง ${l.machineName} หรือไม่?`,
                       confirmLabel: 'ลบบันทึก',
                       onConfirm: async () => {
-                        await service.deleteMachineLog(l.id);
+                        if (demoMode) {
+                          await demoService.deleteMachineLog(l.id);
+                        } else {
+                          await cloudService.deleteMachineLog(l.id);
+                        }
                         pushToast('success', 'ลบบันทึกรายงานเรียบร้อยแล้ว');
                       },
                     })
@@ -537,7 +631,11 @@ function MainApp() {
                       message: `ต้องการลบรายการ "${a.title}" ออกจากระบบหรือไม่?`,
                       confirmLabel: 'ลบรายการ',
                       onConfirm: async () => {
-                        await service.deleteMaintenanceAlert(a.id);
+                        if (demoMode) {
+                          await demoService.deleteMaintenanceAlert(a.id);
+                        } else {
+                          await cloudService.deleteMaintenanceAlert(a.id);
+                        }
                         pushToast('success', 'ลบใบแจ้งเตือนซ่อมบำรุงเรียบร้อยแล้ว');
                       },
                     })
@@ -549,7 +647,6 @@ function MainApp() {
         </main>
       </div>
 
-      {/* Modals */}
       {machineModalState.open && (
         <MachineModal
           editing={machineModalState.editing}
@@ -594,7 +691,25 @@ function MainApp() {
         />
       )}
 
-      {/* Toast stack */}
+      <TeamManagerModal
+        open={teamManagerOpen}
+        onClose={() => setTeamManagerOpen(false)}
+        teams={teams}
+        currentTeamId={currentTeamId}
+        myRole={myRole}
+        userId={uid || ''}
+        userEmail={effectiveUser?.email || ''}
+        onSwitchTeam={(id) => setCurrentTeamId(id)}
+        onTeamsChanged={(list) => setTeams(list)}
+        pendingInvites={pendingInvites}
+        onInviteAccepted={(tid, inviteId) => {
+          setPendingInvites((prev) => prev.filter((i) => i.id !== inviteId));
+          if (tid) {
+            teamService.listMyTeams(uid || '').then(setTeams).catch(() => undefined);
+          }
+        }}
+      />
+
       {toasts.length > 0 && (
         <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
           {toasts.map((t) => (
