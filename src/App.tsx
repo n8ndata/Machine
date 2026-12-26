@@ -15,7 +15,8 @@ import { Menu, Plus, CheckCircle2, AlertTriangle, X } from 'lucide-react';
 import {
   auth,
   db,
-  handleFirestoreError,
+  describeFirestoreError,
+  logFirestoreError,
   OperationType,
   signInWithFirebasePopup,
   signInWithGoogle,
@@ -157,32 +158,46 @@ function MainApp() {
       setUser(currentUser);
       setAuthReady(true);
       if (currentUser) {
+        setAuthError(null);
         cloudService.ensureUserProfile(currentUser).catch((err) => {
           console.error('Failed to sync user profile:', err);
         });
-        if (!demoMode) {
+        if (!demoService.isDemoModeEnabled()) {
           teamService
             .ensureDefaultTeam(currentUser)
             .then(async (tid) => {
-              await teamService.migrateUserDataToTeam(currentUser.uid, tid);
               const list = await teamService.listMyTeams(currentUser.uid);
               setTeams(list);
-              setCurrentTeamId((prev) => prev || tid);
-              const invites = await teamService.listPendingInvites(currentUser.email || '');
-              setPendingInvites(
-                invites.map((i) => ({ id: i.id, teamId: i.teamId, email: i.email, role: i.role }))
+              setCurrentTeamId((prev) =>
+                prev && list.some((t) => t.id === prev) ? prev : list[0]?.id ?? tid
               );
+              try {
+                const invites = await teamService.listPendingInvites(currentUser.email || '');
+                setPendingInvites(
+                  invites.map((i) => ({ id: i.id, teamId: i.teamId, email: i.email, role: i.role }))
+                );
+              } catch (inviteErr) {
+                console.error('Failed to load invitations:', inviteErr);
+              }
             })
-            .catch((err) => console.error('Team init failed:', err));
+            .catch((err) => {
+              console.error('Team init failed:', err);
+              setTeams([]);
+              setCurrentTeamId(null);
+              pushToast('warning', `เริ่มต้นทีมงานไม่สำเร็จ: ${describeFirestoreError(err)}`);
+            });
         }
       } else if (!demoService.isDemoModeEnabled()) {
         setMachines([]);
         setLogs([]);
         setAlerts([]);
+        setTeams([]);
+        setCurrentTeamId(null);
+        setPendingInvites([]);
       }
     });
     return unsub;
-  }, []);
+  }, [pushToast]);
 
   const effectiveUser: User | null = demoMode ? DEMO_USER : user;
 
@@ -202,18 +217,33 @@ function MainApp() {
       setMyRole(null);
       return;
     }
+    let cancelled = false;
+    setMyRole(null);
     teamService
       .getMyMembership(currentTeamId, user.uid)
-      .then((m) => setMyRole(m ? m.role : null))
-      .catch(() => setMyRole(null));
+      .then((m) => {
+        if (!cancelled) setMyRole(m ? m.role : 'viewer');
+      })
+      .catch(() => {
+        if (!cancelled) setMyRole(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [demoMode, user, currentTeamId]);
   const isReady = demoMode || authReady;
-  const canEdit = demoMode || myRole !== 'viewer';
+  const canEdit = demoMode || myRole === 'admin' || myRole === 'editor';
+  const canManageTeam = demoMode || myRole === 'admin';
+  // In cloud mode, only subscribe once the selected team is confirmed to be
+  // one of the user's teams (avoids stale localStorage ids from another user).
+  const hasActiveTeam = demoMode || (!!currentTeamId && teams.some((t) => t.id === currentTeamId));
+  const waitingForTeam = !demoMode && !!user && !hasActiveTeam;
 
   // Real-time data listeners (strictly gated on uid / team)
   const uid = effectiveUser?.uid;
   useEffect(() => {
     if (!uid) return;
+    if (!hasActiveTeam) return;
     if (!demoMode && !currentTeamId) return;
     setDataLoading(true);
 
@@ -243,6 +273,11 @@ function MainApp() {
       readyCount += 1;
       if (readyCount >= 3) setDataLoading(false);
     };
+    const fail = (label: string, error: unknown) => {
+      logFirestoreError(error, OperationType.LIST, label);
+      pushToast('warning', `โหลดข้อมูล ${label} ไม่สำเร็จ: ${describeFirestoreError(error)}`);
+      markLoaded();
+    };
 
     const machinesQuery = query(
       collection(db, 'machines'),
@@ -269,7 +304,7 @@ function MainApp() {
         setMachines(list);
         markLoaded();
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'machines')
+      (error) => fail('machines', error)
     );
 
     const unsubLogs = onSnapshot(
@@ -286,7 +321,7 @@ function MainApp() {
         setLogs(list);
         markLoaded();
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'machine_logs')
+      (error) => fail('machine_logs', error)
     );
 
     const unsubAlerts = onSnapshot(
@@ -298,7 +333,7 @@ function MainApp() {
         setAlerts(list);
         markLoaded();
       },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'maintenance_alerts')
+      (error) => fail('maintenance_alerts', error)
     );
 
     return () => {
@@ -306,7 +341,7 @@ function MainApp() {
       unsubLogs();
       unsubAlerts();
     };
-  }, [uid, demoMode, currentTeamId]);
+  }, [uid, demoMode, hasActiveTeam, currentTeamId, pushToast]);
 
   const openAlertCount = useMemo(
     () => alerts.filter((a) => a.status !== 'completed').length,
@@ -327,7 +362,25 @@ function MainApp() {
       return 'ปิดหน้าต่างเข้าสู่ระบบก่อนดำเนินการเสร็จสิ้น';
     }
     if (lower.includes('popup-blocked') || lower.includes('popup_failed_to_open')) {
-      return 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปหรือกดเปิดแอปในแท็บใหม่ครับ';
+      return 'เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาตป๊อปอัปสำหรับเว็บนี้แล้วลองใหม่ หรือกดเปิดแอปในแท็บใหม่ครับ';
+    }
+    if (lower.includes('unauthorized-domain')) {
+      return 'โดเมนของเว็บนี้ยังไม่ได้รับอนุญาตใน Firebase Authentication (Authorized domains) กรุณาแจ้งผู้ดูแลระบบให้เพิ่มโดเมนนี้';
+    }
+    if (lower.includes('operation-not-allowed')) {
+      return 'ยังไม่ได้เปิดใช้ Google Sign-In ใน Firebase Authentication (Sign-in method) กรุณาแจ้งผู้ดูแลระบบ';
+    }
+    if (lower.includes('origin_mismatch') || lower.includes('redirect_uri_mismatch')) {
+      return 'OAuth Client ID ยังไม่ได้อนุญาต origin ของเว็บนี้ กรุณาเพิ่ม origin ใน Google Cloud Console หรือกด "ลองเข้าสู่ระบบด้วยวิธีสำรอง"';
+    }
+    if (lower.includes('access_denied')) {
+      return 'คุณยกเลิกการอนุญาตเข้าถึงบัญชี Google กรุณาลองเข้าสู่ระบบอีกครั้ง';
+    }
+    if (lower.includes('network')) {
+      return 'เชื่อมต่ออินเทอร์เน็ตไม่ได้ กรุณาตรวจสอบเครือข่ายแล้วลองใหม่';
+    }
+    if (lower.includes('cancelled-popup-request')) {
+      return 'มีการเปิดหน้าต่างเข้าสู่ระบบซ้อนกัน กรุณารอสักครู่แล้วลองใหม่';
     }
     return 'ไม่สามารถเข้าสู่ระบบด้วย Google ได้ กรุณาลองกดวิธีสำรองหรือเปิดแอปในแท็บใหม่ครับ';
   };
@@ -384,10 +437,9 @@ function MainApp() {
       await (demoMode
         ? demoService.seedDemoData(uid, effectiveUser?.displayName || 'ช่างประจำกะ')
         : seedSampleFactoryData(currentTeamId!, uid, effectiveUser?.displayName || 'ช่างประจำกะ'));
-      // reload teams list after potential changes (no-op here)
       pushToast('success', 'โหลดข้อมูลตัวอย่าง 6 เครื่องจักร พร้อมรายงานและแจ้งเตือนเรียบร้อยแล้ว');
     } catch (err) {
-      pushToast('warning', err instanceof Error ? err.message : 'โหลดข้อมูลตัวอย่างไม่สำเร็จ');
+      pushToast('warning', `โหลดข้อมูลตัวอย่างไม่สำเร็จ: ${describeFirestoreError(err)}`);
     } finally {
       setSeeding(false);
     }
@@ -556,7 +608,7 @@ function MainApp() {
               </button>
             </div>
           )}
-          {dataLoading ? (
+          {dataLoading || waitingForTeam ? (
             <div className="space-y-6 animate-pulse">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {[1, 2, 3, 4].map((i) => (
@@ -608,6 +660,7 @@ function MainApp() {
                   }
                   onQuickLog={(machineId) => setLogModalState({ open: true, machineId })}
                   canEdit={canEdit}
+                  canDelete={canManageTeam}
                 />
               )}
 

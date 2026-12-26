@@ -8,6 +8,7 @@ import {
   SHIFT_LABELS,
 } from '../lib/constants';
 import { formatNumber, todayIsoDate } from '../lib/utils';
+import { describeFirestoreError } from '../firebase';
 import type {
   AlertFormInput,
   AlertPriority,
@@ -117,7 +118,7 @@ export function MachineModal({
       await onSave({ ...form, code });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'บันทึกข้อมูลไม่สำเร็จ');
+      setError(describeFirestoreError(err));
     } finally {
       setSaving(false);
     }
@@ -415,7 +416,7 @@ export function LogModal({
       await onSave(selectedMachine, form);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'บันทึกรายงานไม่สำเร็จ');
+      setError(describeFirestoreError(err));
     } finally {
       setSaving(false);
     }
@@ -674,7 +675,7 @@ export function AlertCreateModal({
       await onSave(machine, form);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'สร้างใบแจ้งซ่อมไม่สำเร็จ');
+      setError(describeFirestoreError(err));
     } finally {
       setSaving(false);
     }
@@ -841,7 +842,7 @@ export function AlertUpdateModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'อัปเดตสถานะไม่สำเร็จ');
+      setError(describeFirestoreError(err));
     } finally {
       setSaving(false);
     }
@@ -947,12 +948,16 @@ export function ConfirmModal({
   onConfirm: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleConfirm = async () => {
     setBusy(true);
+    setError(null);
     try {
       await onConfirm();
       onClose();
+    } catch (err) {
+      setError(describeFirestoreError(err));
     } finally {
       setBusy(false);
     }
@@ -961,6 +966,11 @@ export function ConfirmModal({
   return (
     <ModalShell title={title} onClose={onClose}>
       <p className="text-sm text-[#475569] leading-relaxed mb-6">{message}</p>
+      {error && (
+        <p className="text-xs text-[#B91C1C] mb-4" role="alert">
+          {error}
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2.5">
         <button
           type="button"

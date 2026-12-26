@@ -16,6 +16,7 @@ interface MachinesViewProps {
   onDeleteMachine: (machine: Machine) => void;
   onQuickLog: (machineId: string) => void;
   canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 export function MachinesView({
@@ -25,6 +26,7 @@ export function MachinesView({
   onDeleteMachine,
   onQuickLog,
   canEdit = true,
+  canDelete = true,
 }: MachinesViewProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | MachineStatus>('all');
@@ -244,15 +246,17 @@ export function MachinesView({
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteMachine(m)}
-                              title="ลบเครื่องจักร"
-                              aria-label={`ลบ ${m.code}`}
-                              className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteMachine(m)}
+                                title="ลบเครื่องจักร"
+                                aria-label={`ลบ ${m.code}`}
+                                className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>

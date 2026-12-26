@@ -93,15 +93,21 @@ export async function listMembers(teamId: string): Promise<TeamMember[]> {
 
 export async function createTeam(name: string, user: User): Promise<string> {
   const teamId = safeId('team');
+  // Two separate writes on purpose: Firestore Security Rules evaluate
+  // get() against the state *before* a batched write, so the membership
+  // document cannot verify the brand-new team document inside one batch.
   try {
-    const batch = writeBatch(db);
-    batch.set(doc(db, TEAMS_COLLECTION, teamId), {
+    await setDoc(doc(db, TEAMS_COLLECTION, teamId), {
       name: clampString(name, 80) || 'โรงงานใหม่',
       ownerId: user.uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    batch.set(doc(db, MEMBERS_COLLECTION, memberDocId(teamId, user.uid)), {
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, TEAMS_COLLECTION);
+  }
+  try {
+    await setDoc(doc(db, MEMBERS_COLLECTION, memberDocId(teamId, user.uid)), {
       teamId,
       userId: user.uid,
       email: clampString(user.email || '', 150),
@@ -111,10 +117,9 @@ export async function createTeam(name: string, user: User): Promise<string> {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
     return teamId;
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, TEAMS_COLLECTION);
+    handleFirestoreError(error, OperationType.CREATE, MEMBERS_COLLECTION);
   }
 }
 
@@ -225,28 +230,6 @@ export async function removePendingInvite(inviteId: string): Promise<void> {
     await deleteDoc(doc(db, INVITATIONS_COLLECTION, inviteId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, INVITATIONS_COLLECTION);
-  }
-}
-
-export async function migrateUserDataToTeam(userId: string, teamId: string): Promise<void> {
-  try {
-    for (const col of ['machines', 'machine_logs', 'maintenance_alerts']) {
-      const snap = await getDocs(
-        query(collection(db, col), where('ownerId', '==', userId))
-      );
-      const batch = writeBatch(db);
-      let count = 0;
-      snap.forEach((d) => {
-        const data = d.data() as { teamId?: string };
-        if (!data.teamId) {
-          batch.update(d.ref, { teamId });
-          count++;
-        }
-      });
-      if (count > 0) await batch.commit();
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, 'migration');
   }
 }
 

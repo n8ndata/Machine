@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { X, UserPlus, Trash2, ShieldCheck, Eye, Pencil } from 'lucide-react';
 import * as teamService from '../lib/teamService';
+import { describeFirestoreError } from '../firebase';
 import type { Team, TeamMember, TeamRole } from '../types';
 
 interface Props {
@@ -48,7 +49,7 @@ export function TeamManagerModal({
       const list = await teamService.listMembers(currentTeamId);
       setMembers(list);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'โหลดสมาชิกไม่สำเร็จ');
+      setError(describeFirestoreError(e));
     } finally {
       setMembersLoading(false);
     }
@@ -74,7 +75,7 @@ export function TeamManagerModal({
       onSwitchTeam(id);
       setNewTeamName('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'สร้างทีมไม่สำเร็จ');
+      setError(describeFirestoreError(e));
     } finally {
       setBusy(false);
     }
@@ -89,7 +90,7 @@ export function TeamManagerModal({
       setInviteEmail('');
       await loadMembers();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'เชิญสมาชิกไม่สำเร็จ');
+      setError(describeFirestoreError(e));
     } finally {
       setBusy(false);
     }
@@ -103,7 +104,7 @@ export function TeamManagerModal({
       await teamService.updateMemberRole(memberId, role);
       await loadMembers();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'เปลี่ยนบทบาทไม่สำเร็จ');
+      setError(describeFirestoreError(e));
     } finally {
       setBusy(false);
     }
@@ -117,7 +118,7 @@ export function TeamManagerModal({
         await teamService.removePendingInvite(member.id);
         await loadMembers();
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'ลบคำเชิญไม่สำเร็จ');
+        setError(describeFirestoreError(e));
       } finally {
         setBusy(false);
       }
@@ -132,7 +133,7 @@ export function TeamManagerModal({
       await teamService.removeMember(member.id);
       await loadMembers();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'ลบสมาชิกไม่สำเร็จ');
+      setError(describeFirestoreError(e));
     } finally {
       setBusy(false);
     }
@@ -149,7 +150,7 @@ export function TeamManagerModal({
       onTeamsChanged(list);
       if (tid) onSwitchTeam(tid);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'ยอมรับคำเชิญไม่สำเร็จ');
+      setError(describeFirestoreError(e));
     } finally {
       setBusy(false);
     }
@@ -161,7 +162,7 @@ export function TeamManagerModal({
       await teamService.declineInvite(inviteId);
       onInviteAccepted('', inviteId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'ปฏิเสธคำเชิญไม่สำเร็จ');
+      setError(describeFirestoreError(e));
     } finally {
       setBusy(false);
     }

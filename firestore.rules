@@ -108,7 +108,6 @@ service cloud.firestore {
         ])
         && isValidId(data.teamId)
         && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 24 && data.code.matches('^[A-Za-z0-9\\-_]+$')
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
         && data.zone is string && data.zone.size() >= 1 && data.zone.size() <= 80
@@ -140,7 +139,6 @@ service cloud.firestore {
         ])
         && isValidId(data.teamId)
         && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
         && isValidId(data.machineId)
         && data.machineCode is string && data.machineCode.size() >= 1 && data.machineCode.size() <= 24
         && data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 120
@@ -171,7 +169,6 @@ service cloud.firestore {
         ])
         && isValidId(data.teamId)
         && isValidId(data.ownerId)
-        && data.ownerId == request.auth.uid
         && isValidId(data.machineId)
         && data.machineCode is string && data.machineCode.size() >= 1 && data.machineCode.size() <= 24
         && data.machineName is string && data.machineName.size() >= 1 && data.machineName.size() <= 120
@@ -234,8 +231,8 @@ service cloud.firestore {
     }
 
     match /team_members/{memberId} {
-      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId));
-      allow list: if isSignedIn();
+      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId));
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId));
       allow create: if isVerified()
         && incoming().teamId is string && isValidId(incoming().teamId)
         && incoming().userId == request.auth.uid
@@ -245,7 +242,8 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
-          get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerId == request.auth.uid
+          exists(/databases/$(database)/documents/teams/$(incoming().teamId))
+          && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerId == request.auth.uid
           || exists(/databases/$(database)/documents/team_invitations/$(incoming().teamId + '_' + request.auth.token.email.lower()))
         );
       allow update: if isVerified()
@@ -253,6 +251,9 @@ service cloud.firestore {
         && teamRole(existing().teamId) == 'admin'
         && incoming().teamId == existing().teamId
         && incoming().userId == existing().userId
+        && incoming().email == existing().email
+        && isValidTeamRole(incoming().role)
+        && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
       allow delete: if isVerified()
         && isTeamMember(existing().teamId)
@@ -260,24 +261,35 @@ service cloud.firestore {
     }
 
     match /team_invitations/{inviteId} {
-      allow get: if isSignedIn() && (resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId));
-      allow list: if isSignedIn();
+      allow get: if isSignedIn() && (resource == null || resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId));
+      allow list: if isSignedIn() && (resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId));
       allow create: if isVerified()
         && incoming().teamId is string && isValidId(incoming().teamId)
         && isTeamMember(incoming().teamId)
         && teamRole(incoming().teamId) == 'admin'
         && incoming().email is string && incoming().email.size() >= 3
+        && incoming().email == incoming().email.lower()
         && isValidTeamRole(incoming().role)
         && incoming().status == 'pending'
         && incoming().invitedBy == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if isVerified()
-        && (
-          (resource.data.email == request.auth.token.email.lower() && incoming().status in ['accepted', 'declined'])
-          || (isTeamMember(resource.data.teamId) && teamRole(resource.data.teamId) == 'admin')
-        )
         && incoming().teamId == existing().teamId
-        && incoming().email == existing().email;
+        && incoming().email == existing().email
+        && (
+          (
+            resource.data.email == request.auth.token.email.lower()
+            && incoming().status in ['accepted', 'declined']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+          || (
+            isTeamMember(existing().teamId)
+            && teamRole(existing().teamId) == 'admin'
+            && incoming().status in ['pending', 'accepted', 'declined']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'invitedBy', 'createdAt'])
+            && incoming().createdAt == request.time
+          )
+        );
       allow delete: if isVerified()
         && isTeamMember(resource.data.teamId)
         && teamRole(resource.data.teamId) == 'admin';
@@ -289,6 +301,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(machineId)
         && isValidMachine(incoming())
+        && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isTeamMember(incoming().teamId)
@@ -324,6 +337,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(logId)
         && isValidMachineLog(incoming())
+        && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && isTeamMember(incoming().teamId)
         && canEditTeam(incoming().teamId)
@@ -338,6 +352,7 @@ service cloud.firestore {
       allow create: if isVerified()
         && isValidId(alertId)
         && isValidMaintenanceAlert(incoming())
+        && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isTeamMember(incoming().teamId)
