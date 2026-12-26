@@ -9,9 +9,10 @@ interface LogsViewProps {
   logs: MachineLog[];
   onAddLog: () => void;
   onDeleteLog: (log: MachineLog) => void;
+  canEdit?: boolean;
 }
 
-export function LogsView({ machines, logs, onAddLog, onDeleteLog }: LogsViewProps) {
+export function LogsView({ machines, logs, onAddLog, onDeleteLog, canEdit = true }: LogsViewProps) {
   const [search, setSearch] = useState('');
   const [machineFilter, setMachineFilter] = useState('all');
   const [shiftFilter, setShiftFilter] = useState<'all' | ShiftType>('all');
@@ -98,15 +99,17 @@ export function LogsView({ machines, logs, onAddLog, onDeleteLog }: LogsViewProp
             <Download className="w-4 h-4" />
             ส่งออก CSV
           </button>
-          <button
-            type="button"
-            onClick={onAddLog}
-            disabled={machines.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            บันทึกรายงาน
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onAddLog}
+              disabled={machines.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              บันทึกรายงาน
+            </button>
+          )}
         </div>
       </div>
 
@@ -212,14 +215,16 @@ export function LogsView({ machines, logs, onAddLog, onDeleteLog }: LogsViewProp
                         )}
                       </td>
                       <td className="py-3 px-5 whitespace-nowrap text-right">
-                        <button
-                          type="button"
-                          onClick={() => onDeleteLog(l)}
-                          aria-label={`ลบบันทึก ${l.machineCode} ${l.logDate}`}
-                          className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteLog(l)}
+                            aria-label={`ลบบันทึก ${l.machineCode} ${l.logDate}`}
+                            className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
