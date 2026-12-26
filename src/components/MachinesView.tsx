@@ -15,6 +15,7 @@ interface MachinesViewProps {
   onEditMachine: (machine: Machine) => void;
   onDeleteMachine: (machine: Machine) => void;
   onQuickLog: (machineId: string) => void;
+  canEdit?: boolean;
 }
 
 export function MachinesView({
@@ -23,6 +24,7 @@ export function MachinesView({
   onEditMachine,
   onDeleteMachine,
   onQuickLog,
+  canEdit = true,
 }: MachinesViewProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | MachineStatus>('all');
@@ -110,14 +112,16 @@ export function MachinesView({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={onAddMachine}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            เพิ่มเครื่องจักร
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onAddMachine}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              เพิ่มเครื่องจักร
+            </button>
+          )}
         </div>
       </div>
 
@@ -130,7 +134,7 @@ export function MachinesView({
                 ? 'ยังไม่มีเครื่องจักรในระบบ กดเพิ่มเครื่องจักรเพื่อเริ่มต้นใช้งาน'
                 : 'ไม่พบเครื่องจักรที่ตรงกับเงื่อนไขการค้นหา'}
             </p>
-            {machines.length === 0 && (
+            {machines.length === 0 && canEdit && (
               <button
                 type="button"
                 onClick={onAddMachine}
@@ -220,35 +224,37 @@ export function MachinesView({
                         {formatThaiDate(m.lastMaintenanceDate)}
                       </td>
                       <td className="py-3.5 px-5 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => onQuickLog(m.id)}
-                            title="ลงบันทึกรายงานเครื่องนี้"
-                            aria-label={`ลงบันทึกรายงาน ${m.code}`}
-                            className="p-2 text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-md transition-colors cursor-pointer"
-                          >
-                            <ClipboardPlus className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onEditMachine(m)}
-                            title="แก้ไขข้อมูล"
-                            aria-label={`แก้ไข ${m.code}`}
-                            className="p-2 text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-md transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteMachine(m)}
-                            title="ลบเครื่องจักร"
-                            aria-label={`ลบ ${m.code}`}
-                            className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {canEdit && (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onQuickLog(m.id)}
+                              title="ลงบันทึกรายงานเครื่องนี้"
+                              aria-label={`ลงบันทึกรายงาน ${m.code}`}
+                              className="p-2 text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-md transition-colors cursor-pointer"
+                            >
+                              <ClipboardPlus className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onEditMachine(m)}
+                              title="แก้ไขข้อมูล"
+                              aria-label={`แก้ไข ${m.code}`}
+                              className="p-2 text-[#475569] hover:text-[#0F172A] hover:bg-[#F1F5F9] rounded-md transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteMachine(m)}
+                              title="ลบเครื่องจักร"
+                              aria-label={`ลบ ${m.code}`}
+                              className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
