@@ -16,6 +16,7 @@ interface SidebarProps {
   openAlertCount: number;
   overdueAlertCount: number;
   user: User;
+  isDemo?: boolean;
   onSignOut: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -34,6 +35,7 @@ export function Sidebar({
   openAlertCount,
   overdueAlertCount,
   user,
+  isDemo = false,
   onSignOut,
   mobileOpen,
   onCloseMobile,
@@ -54,6 +56,11 @@ export function Sidebar({
           <span className="text-[16px] font-bold tracking-tight text-[#0F172A] whitespace-nowrap">
             MachLog
           </span>
+          {isDemo && (
+            <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-[#EFF6FF] text-[#1D4ED8] border border-[#BFDBFE] whitespace-nowrap">
+              สาธิต
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -105,6 +112,11 @@ export function Sidebar({
 
       {/* Account Footer */}
       <div className="p-4 border-t border-[#E2E8F0] shrink-0">
+        {isDemo && (
+          <p className="mb-3 px-2.5 py-2 text-[11px] leading-relaxed text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md">
+            โหมดสาธิต: ข้อมูลถูกเก็บไว้ในเบราว์เซอร์นี้ ไม่มีการส่งขึ้นคลาวด์
+          </p>
+        )}
         <div className="flex items-center gap-3 mb-3 min-w-0">
           {user.photoURL ? (
             <img
@@ -131,7 +143,7 @@ export function Sidebar({
           className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#475569] hover:text-[#0F172A] hover:bg-[#F8FAFC] border border-[#E2E8F0] rounded-md transition-colors whitespace-nowrap cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5 shrink-0" />
-          <span>ออกจากระบบ</span>
+          <span>{isDemo ? 'ออกจากโหมดสาธิต' : 'ออกจากระบบ'}</span>
         </button>
       </div>
     </div>
