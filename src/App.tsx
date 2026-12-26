@@ -21,17 +21,8 @@ import {
   signInWithGoogle,
   testConnection,
 } from './firebase';
-import {
-  createMachine,
-  createMachineLogAndSync,
-  createMaintenanceAlert,
-  deleteMachineLog,
-  deleteMachineWithRecords,
-  deleteMaintenanceAlert,
-  ensureUserProfile,
-  updateMachine,
-  updateMaintenanceAlertStatus,
-} from './lib/firestoreService';
+import * as cloudService from './lib/firestoreService';
+import * as demoService from './lib/demoStore';
 import { seedSampleFactoryData } from './lib/seedData';
 import { isAlertOverdue } from './lib/utils';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -84,11 +75,21 @@ const VIEW_TITLES: Record<AppView, { section: string; description: string }> = {
   },
 };
 
+const DEMO_USER = {
+  uid: 'demo-user',
+  displayName: 'ช่างประจำกะ (โหมดสาธิต)',
+  email: 'demo@machlog.local',
+  emailVerified: true,
+  photoURL: null,
+} as unknown as User;
+
 function MainApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const [demoMode, setDemoMode] = useState<boolean>(() => demoService.isDemoModeEnabled());
+  const service = demoMode ? demoService : cloudService;
 
   const [activeView, setActiveView] = useState<AppView>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -137,10 +138,10 @@ function MainApp() {
       setUser(currentUser);
       setAuthReady(true);
       if (currentUser) {
-        ensureUserProfile(currentUser).catch((err) => {
+        cloudService.ensureUserProfile(currentUser).catch((err) => {
           console.error('Failed to sync user profile:', err);
         });
-      } else {
+      } else if (!demoService.isDemoModeEnabled()) {
         setMachines([]);
         setLogs([]);
         setAlerts([]);
@@ -149,11 +150,35 @@ function MainApp() {
     return unsub;
   }, []);
 
-  // Real-time Firestore listeners (strictly gated on authReady && uid)
-  const uid = user?.uid;
+  const effectiveUser: User | null = demoMode ? DEMO_USER : user;
+  const isReady = demoMode || authReady;
+
+  // Real-time data listeners (strictly gated on uid)
+  const uid = effectiveUser?.uid;
   useEffect(() => {
-    if (!authReady || !uid) return;
+    if (!uid) return;
     setDataLoading(true);
+
+    if (demoMode) {
+      demoService.ensureDemoSeeded(uid, DEMO_USER.displayName || 'ช่างประจำกะ');
+      const unsubDemo = demoService.subscribeDemoData(uid, (snapshot) => {
+        setMachines([...snapshot.machines].sort((a, b) => a.code.localeCompare(b.code)));
+        setLogs(
+          [...snapshot.logs].sort((a, b) => {
+            if (a.logDate !== b.logDate) return b.logDate.localeCompare(a.logDate);
+            const at = a.createdAt?.toMillis?.() ?? 0;
+            const bt = b.createdAt?.toMillis?.() ?? 0;
+            return bt - at;
+          })
+        );
+        setAlerts(
+          [...snapshot.alerts].sort((a, b) => b.dueDate.localeCompare(a.dueDate))
+        );
+        setDataLoading(false);
+      });
+      return unsubDemo;
+    }
+
     let readyCount = 0;
     const markLoaded = () => {
       readyCount += 1;
@@ -222,7 +247,7 @@ function MainApp() {
       unsubLogs();
       unsubAlerts();
     };
-  }, [authReady, uid]);
+  }, [uid, demoMode]);
 
   const openAlertCount = useMemo(
     () => alerts.filter((a) => a.status !== 'completed').length,
@@ -274,7 +299,22 @@ function MainApp() {
     }
   };
 
+  const handleEnterDemo = () => {
+    setAuthError(null);
+    demoService.setDemoModeEnabled(true);
+    demoService.ensureDemoSeeded(DEMO_USER.uid, DEMO_USER.displayName || 'ช่างประจำกะ');
+    setDemoMode(true);
+  };
+
   const handleSignOut = async () => {
+    if (demoMode) {
+      demoService.setDemoModeEnabled(false);
+      setDemoMode(false);
+      setMachines([]);
+      setLogs([]);
+      setAlerts([]);
+      return;
+    }
     await signOut(auth);
   };
 
@@ -282,7 +322,9 @@ function MainApp() {
     if (!uid) return;
     setSeeding(true);
     try {
-      await seedSampleFactoryData(uid, user?.displayName || 'ช่างประจำกะ');
+      await (demoMode
+        ? demoService.seedDemoData(uid, effectiveUser?.displayName || 'ช่างประจำกะ')
+        : seedSampleFactoryData(uid, effectiveUser?.displayName || 'ช่างประจำกะ'));
       pushToast('success', 'โหลดข้อมูลตัวอย่าง 6 เครื่องจักร พร้อมรายงานและแจ้งเตือนเรียบร้อยแล้ว');
     } catch (err) {
       pushToast('warning', err instanceof Error ? err.message : 'โหลดข้อมูลตัวอย่างไม่สำเร็จ');
@@ -294,17 +336,17 @@ function MainApp() {
   const handleSaveMachine = async (input: MachineFormInput) => {
     if (!uid) return;
     if (machineModalState.editing) {
-      await updateMachine(machineModalState.editing.id, input);
+      await service.updateMachine(machineModalState.editing.id, input);
       pushToast('success', `อัปเดตข้อมูลเครื่องจักร ${input.code} แล้ว`);
     } else {
-      await createMachine(uid, input);
+      await service.createMachine(uid, input);
       pushToast('success', `เพิ่มเครื่องจักร ${input.code} เรียบร้อยแล้ว`);
     }
   };
 
   const handleSaveLog = async (machine: Machine, input: LogFormInput) => {
     if (!uid) return;
-    const result = await createMachineLogAndSync(uid, machine, input, alerts);
+    const result = await service.createMachineLogAndSync(uid, machine, input, alerts);
     if (result.autoAlertCreated) {
       pushToast(
         'warning',
@@ -317,7 +359,7 @@ function MainApp() {
 
   const handleCreateAlert = async (machine: Machine, input: AlertFormInput) => {
     if (!uid) return;
-    await createMaintenanceAlert(uid, machine, input);
+    await service.createMaintenanceAlert(uid, machine, input);
     pushToast('success', `สร้างใบแจ้งซ่อมสำหรับ ${machine.code} เรียบร้อยแล้ว`);
   };
 
@@ -327,7 +369,7 @@ function MainApp() {
     options: { resetMachinePm: boolean; assignedTo: string }
   ) => {
     if (!alertUpdateTarget) return;
-    await updateMaintenanceAlertStatus(alertUpdateTarget, nextStatus, resolutionNotes, options);
+    await service.updateMaintenanceAlertStatus(alertUpdateTarget, nextStatus, resolutionNotes, options);
     pushToast(
       'success',
       nextStatus === 'completed' && options.resetMachinePm
@@ -336,7 +378,7 @@ function MainApp() {
     );
   };
 
-  if (!authReady) {
+  if (!isReady) {
     return (
       <div className="min-h-screen bg-[#F4F6F8] flex items-center justify-center p-6">
         <div className="text-center">
@@ -347,11 +389,12 @@ function MainApp() {
     );
   }
 
-  if (!user) {
+  if (!effectiveUser) {
     return (
       <AuthGate
         onSignIn={handleSignIn}
         onFallbackPopupSignIn={handleFallbackPopupSignIn}
+        onEnterDemo={handleEnterDemo}
         error={authError}
         signingIn={signingIn}
       />
@@ -367,7 +410,8 @@ function MainApp() {
         onSelectView={setActiveView}
         openAlertCount={openAlertCount}
         overdueAlertCount={overdueAlertCount}
-        user={user}
+        user={effectiveUser}
+        isDemo={demoMode}
         onSignOut={handleSignOut}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
@@ -453,7 +497,7 @@ function MainApp() {
                       confirmLabel: 'ลบเครื่องจักร',
                       onConfirm: async () => {
                         if (!uid) return;
-                        await deleteMachineWithRecords(uid, m.id);
+                        await service.deleteMachineWithRecords(uid, m.id);
                         pushToast('success', `ลบเครื่องจักร ${m.code} เรียบร้อยแล้ว`);
                       },
                     })
@@ -473,7 +517,7 @@ function MainApp() {
                       message: `ต้องการลบบันทึกการทำงานวันที่ ${l.logDate} ของเครื่อง ${l.machineName} หรือไม่?`,
                       confirmLabel: 'ลบบันทึก',
                       onConfirm: async () => {
-                        await deleteMachineLog(l.id);
+                        await service.deleteMachineLog(l.id);
                         pushToast('success', 'ลบบันทึกรายงานเรียบร้อยแล้ว');
                       },
                     })
@@ -493,7 +537,7 @@ function MainApp() {
                       message: `ต้องการลบรายการ "${a.title}" ออกจากระบบหรือไม่?`,
                       confirmLabel: 'ลบรายการ',
                       onConfirm: async () => {
-                        await deleteMaintenanceAlert(a.id);
+                        await service.deleteMaintenanceAlert(a.id);
                         pushToast('success', 'ลบใบแจ้งเตือนซ่อมบำรุงเรียบร้อยแล้ว');
                       },
                     })
@@ -518,7 +562,7 @@ function MainApp() {
         <LogModal
           machines={machines}
           defaultMachineId={logModalState.machineId}
-          defaultOperator={user.displayName || 'พนักงานควบคุมเครื่อง'}
+          defaultOperator={effectiveUser.displayName || 'พนักงานควบคุมเครื่อง'}
           onClose={() => setLogModalState({ open: false })}
           onSave={handleSaveLog}
         />
