@@ -5,6 +5,7 @@ import {
   Wrench,
   LogOut,
   Factory,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -25,6 +26,7 @@ interface SidebarProps {
   myRole?: TeamRole | null;
   onSwitchTeam?: (teamId: string) => void;
   onOpenTeamManager?: () => void;
+  isSuperAdmin?: boolean;
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: typeof LayoutDashboard }> = [
@@ -49,6 +51,7 @@ export function Sidebar({
   myRole = null,
   onSwitchTeam,
   onOpenTeamManager,
+  isSuperAdmin = false,
 }: SidebarProps) {
   const handleSelect = (view: AppView) => {
     onSelectView(view);
@@ -147,6 +150,32 @@ export function Sidebar({
             </button>
           );
         })}
+
+        {isSuperAdmin && !isDemo && (
+          <>
+            <div className="my-3 border-t border-[#E2E8F0]" />
+            <p className="px-3 mb-1.5 text-[10px] font-semibold text-[#64748B] uppercase tracking-wide">
+              ผู้ดูแลระบบ
+            </p>
+            <button
+              type="button"
+              onClick={() => handleSelect('admin')}
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                activeView === 'admin'
+                  ? 'bg-[#0F172A] text-white'
+                  : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+              }`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span className="truncate">ระบบหลังบ้าน</span>
+              </span>
+              {activeView === 'admin' && (
+                <span className="text-[10px] font-semibold text-white/80">ALL</span>
+              )}
+            </button>
+          </>
+        )}
       </nav>
 
       <div className="p-4 border-t border-[#E2E8F0] shrink-0">

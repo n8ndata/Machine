@@ -6,7 +6,7 @@ export type AlertType = 'preventive' | 'corrective' | 'inspection';
 export type AlertPriority = 'critical' | 'high' | 'normal';
 export type AlertStatus = 'open' | 'in_progress' | 'completed';
 
-export type AppView = 'dashboard' | 'machines' | 'logs' | 'alerts';
+export type AppView = 'dashboard' | 'machines' | 'logs' | 'alerts' | 'admin';
 
 export type TeamRole = 'admin' | 'editor' | 'viewer';
 

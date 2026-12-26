@@ -14,6 +14,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    // Super admin = มีเอกสาร super_admins/{uid} อยู่ (ดูแลผ่านระบบหลังบ้าน)
+    // เอกสารชุดนี้สร้างครั้งแรกผ่าน Admin SDK / Firebase Console เท่านั้น
+    function isSuperAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/super_admins/$(request.auth.uid));
+    }
+
     function isValidId(id) {
       return id is string
         && id.size() >= 1
@@ -190,9 +197,18 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/machines/$(machineId)).data.teamId == teamId;
     }
 
+    match /super_admins/{adminId} {
+      // ผู้ใช้ทั่วไปเช็คสิทธิ์ของตัวเองได้ (เอกสารไม่มี -> 404) ส่วน super admin ดู/จัดการรายชื่อได้
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(adminId) && request.auth.uid == adminId);
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidId(adminId);
+      // กันลบตัวเองจนไม่เหลือ super admin คนไหนเลย
+      allow delete: if isSuperAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
-      allow list: if false;
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(userId) && request.auth.uid == userId);
+      allow list: if isSuperAdmin();
       allow create: if isVerified()
         && isValidId(userId)
         && request.auth.uid == userId
@@ -211,8 +227,8 @@ service cloud.firestore {
     }
 
     match /teams/{teamId} {
-      allow get: if isSignedIn() && isValidId(teamId) && isTeamMember(teamId);
-      allow list: if false;
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(teamId) && isTeamMember(teamId));
+      allow list: if isSuperAdmin();
       allow create: if isVerified()
         && isValidId(teamId)
         && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
@@ -231,8 +247,8 @@ service cloud.firestore {
     }
 
     match /team_members/{memberId} {
-      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId));
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId));
+      allow get: if isSuperAdmin() || (isSignedIn() && (resource == null || resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId)));
+      allow list: if isSuperAdmin() || (isSignedIn() && (resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId)));
       allow create: if isVerified()
         && incoming().teamId is string && isValidId(incoming().teamId)
         && incoming().userId == request.auth.uid
@@ -261,8 +277,8 @@ service cloud.firestore {
     }
 
     match /team_invitations/{inviteId} {
-      allow get: if isSignedIn() && (resource == null || resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId));
-      allow list: if isSignedIn() && (resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId));
+      allow get: if isSuperAdmin() || (isSignedIn() && (resource == null || resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId)));
+      allow list: if isSuperAdmin() || (isSignedIn() && (resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId)));
       allow create: if isVerified()
         && incoming().teamId is string && isValidId(incoming().teamId)
         && isTeamMember(incoming().teamId)
@@ -296,8 +312,8 @@ service cloud.firestore {
     }
 
     match /machines/{machineId} {
-      allow get: if isSignedIn() && isValidId(machineId) && isTeamMember(existing().teamId);
-      allow list: if isSignedIn() && isTeamMember(resource.data.teamId);
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(machineId) && isTeamMember(existing().teamId));
+      allow list: if isSuperAdmin() || (isSignedIn() && isTeamMember(resource.data.teamId));
       allow create: if isVerified()
         && isValidId(machineId)
         && isValidMachine(incoming())
@@ -332,8 +348,8 @@ service cloud.firestore {
     }
 
     match /machine_logs/{logId} {
-      allow get: if isSignedIn() && isValidId(logId) && isTeamMember(existing().teamId);
-      allow list: if isSignedIn() && isTeamMember(resource.data.teamId);
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(logId) && isTeamMember(existing().teamId));
+      allow list: if isSuperAdmin() || (isSignedIn() && isTeamMember(resource.data.teamId));
       allow create: if isVerified()
         && isValidId(logId)
         && isValidMachineLog(incoming())
@@ -347,8 +363,8 @@ service cloud.firestore {
     }
 
     match /maintenance_alerts/{alertId} {
-      allow get: if isSignedIn() && isValidId(alertId) && isTeamMember(existing().teamId);
-      allow list: if isSignedIn() && isTeamMember(resource.data.teamId);
+      allow get: if isSuperAdmin() || (isSignedIn() && isValidId(alertId) && isTeamMember(existing().teamId));
+      allow list: if isSuperAdmin() || (isSignedIn() && isTeamMember(resource.data.teamId));
       allow create: if isVerified()
         && isValidId(alertId)
         && isValidMaintenanceAlert(incoming())

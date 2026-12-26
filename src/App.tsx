@@ -25,11 +25,13 @@ import {
 import * as cloudService from './lib/firestoreService';
 import * as teamService from './lib/teamService';
 import * as demoService from './lib/demoStore';
+import { checkIsSuperAdmin } from './lib/adminService';
 import { seedSampleFactoryData } from './lib/seedData';
 import { isAlertOverdue } from './lib/utils';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
 import { Sidebar } from './components/Sidebar';
+import { AdminView } from './components/AdminView';
 import { TeamManagerModal } from './components/TeamManagerModal';
 import { DashboardView } from './components/DashboardView';
 import { MachinesView } from './components/MachinesView';
@@ -79,6 +81,10 @@ const VIEW_TITLES: Record<AppView, { section: string; description: string }> = {
     section: 'แจ้งเตือนซ่อมบำรุง',
     description: 'ติดตามใบแจ้งซ่อม กำหนดการ PM และสถานะการแก้ไข',
   },
+  admin: {
+    section: 'ระบบหลังบ้าน (Super Admin)',
+    description: 'ดูรายละเอียดข้อมูลทั้งหมดของทุกทีม ทุกสายงาน และทุกการใช้งานในระบบ',
+  },
 };
 
 const DEMO_USER = {
@@ -95,6 +101,7 @@ function MainApp() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [demoMode, setDemoMode] = useState<boolean>(() => demoService.isDemoModeEnabled());
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const service = demoMode ? demoService : cloudService;
 
   const [teams, setTeams] = useState<Team[]>([]);
@@ -162,6 +169,13 @@ function MainApp() {
         cloudService.ensureUserProfile(currentUser).catch((err) => {
           console.error('Failed to sync user profile:', err);
         });
+        checkIsSuperAdmin(currentUser.uid)
+          .then((ok) => {
+            if (auth.currentUser?.uid === currentUser.uid) setIsSuperAdmin(ok);
+          })
+          .catch(() => {
+            if (auth.currentUser?.uid === currentUser.uid) setIsSuperAdmin(false);
+          });
         if (!demoService.isDemoModeEnabled()) {
           teamService
             .ensureDefaultTeam(currentUser)
@@ -194,6 +208,7 @@ function MainApp() {
         setTeams([]);
         setCurrentTeamId(null);
         setPendingInvites([]);
+        setIsSuperAdmin(false);
       }
     });
     return unsub;
@@ -234,6 +249,7 @@ function MainApp() {
   const isReady = demoMode || authReady;
   const canEdit = demoMode || myRole === 'admin' || myRole === 'editor';
   const canManageTeam = demoMode || myRole === 'admin';
+  const showAdmin = isSuperAdmin && !demoMode && !!user;
   // In cloud mode, only subscribe once the selected team is confirmed to be
   // one of the user's teams (avoids stale localStorage ids from another user).
   const hasActiveTeam = demoMode || (!!currentTeamId && teams.some((t) => t.id === currentTeamId));
@@ -418,6 +434,24 @@ function MainApp() {
     setDemoMode(true);
   };
 
+  const handleAdminAccessLost = useCallback(async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    const ok = await checkIsSuperAdmin(current.uid).catch(() => false);
+    if (!ok) {
+      setIsSuperAdmin(false);
+      setActiveView((v) => (v === 'admin' ? 'dashboard' : v));
+      pushToast('warning', 'สิทธิ์ผู้ดูแลระบบสูงสุดของคุณถูกยกเลิกแล้ว');
+    }
+  }, [pushToast]);
+
+  // Never leave the app on the admin view without super-admin permission.
+  useEffect(() => {
+    if (activeView === 'admin' && !showAdmin) {
+      setActiveView('dashboard');
+    }
+  }, [activeView, showAdmin]);
+
   const handleSignOut = async () => {
     if (demoMode) {
       demoService.setDemoModeEnabled(false);
@@ -550,6 +584,7 @@ function MainApp() {
         myRole={myRole}
         onSwitchTeam={(id) => setCurrentTeamId(id)}
         onOpenTeamManager={() => setTeamManagerOpen(true)}
+        isSuperAdmin={showAdmin}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -574,7 +609,7 @@ function MainApp() {
             </div>
           </div>
 
-          {canEdit && (
+          {canEdit && activeView !== 'admin' && (
             <button
               type="button"
               onClick={() => {
@@ -608,7 +643,14 @@ function MainApp() {
               </button>
             </div>
           )}
-          {dataLoading || waitingForTeam ? (
+          {activeView === 'admin' && showAdmin ? (
+            <AdminView
+              currentUid={uid || ''}
+              currentEmail={effectiveUser.email}
+              onToast={pushToast}
+              onAccessLost={handleAdminAccessLost}
+            />
+          ) : dataLoading || waitingForTeam ? (
             <div className="space-y-6 animate-pulse">
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {[1, 2, 3, 4].map((i) => (
