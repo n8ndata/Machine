@@ -18,6 +18,7 @@ import {
   describeFirestoreError,
   logFirestoreError,
   OperationType,
+  signInWithAdminCredentials,
   signInWithFirebasePopup,
   signInWithGoogle,
   testConnection,
@@ -99,7 +100,9 @@ function MainApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const [adminSigningIn, setAdminSigningIn] = useState(false);
   const [demoMode, setDemoMode] = useState<boolean>(() => demoService.isDemoModeEnabled());
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const service = demoMode ? demoService : cloudService;
@@ -427,8 +430,57 @@ function MainApp() {
     }
   };
 
+  const formatAdminAuthError = (error: unknown): string => {
+    const code = (error as { code?: string } | null)?.code || '';
+    const msg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/invalid-login-credentials' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/invalid-email' ||
+      msg.includes('invalid_login_credentials') ||
+      msg.includes('invalid-credential') ||
+      msg.includes('wrong-password') ||
+      msg.includes('user-not-found')
+    ) {
+      return 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'ลองเข้าสู่ระบบผิดหลายครั้งเกินไป กรุณารอสักครู่แล้วลองใหม่';
+    }
+    if (code === 'auth/user-disabled') {
+      return 'บัญชีผู้ดูแลนี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ';
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return 'ยังไม่ได้เปิดใช้การเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านใน Firebase Authentication';
+    }
+    if (code === 'auth/network-request-failed' || msg.includes('network')) {
+      return 'เชื่อมต่ออินเทอร์เน็ตไม่ได้ กรุณาตรวจสอบเครือข่ายแล้วลองใหม่';
+    }
+    if (msg.includes('admin/empty-username')) {
+      return 'กรุณากรอกชื่อผู้ใช้';
+    }
+    return 'ไม่สามารถเข้าสู่ระบบผู้ดูแลได้ กรุณาลองใหม่อีกครั้ง';
+  };
+
+  const handleAdminSignIn = async (username: string, password: string) => {
+    setAdminAuthError(null);
+    setSigningIn(false);
+    setAdminSigningIn(true);
+    try {
+      await signInWithAdminCredentials(username, password);
+    } catch (error) {
+      console.error('Admin Sign-In error:', error);
+      setAdminAuthError(formatAdminAuthError(error));
+    } finally {
+      setAdminSigningIn(false);
+    }
+  };
+
   const handleEnterDemo = () => {
     setAuthError(null);
+    setAdminAuthError(null);
     demoService.setDemoModeEnabled(true);
     demoService.ensureDemoSeeded(DEMO_USER.uid, DEMO_USER.displayName || 'ช่างประจำกะ');
     setDemoMode(true);
@@ -558,9 +610,13 @@ function MainApp() {
       <AuthGate
         onSignIn={handleSignIn}
         onFallbackPopupSignIn={handleFallbackPopupSignIn}
+        onAdminSignIn={handleAdminSignIn}
+        onClearAdminError={() => setAdminAuthError(null)}
         onEnterDemo={handleEnterDemo}
         error={authError}
+        adminError={adminAuthError}
         signingIn={signingIn}
+        adminSigningIn={adminSigningIn}
       />
     );
   }

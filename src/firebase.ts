@@ -8,6 +8,7 @@ import {
   initializeAuth,
   inMemoryPersistence,
   signInWithCredential,
+  signInWithEmailAndPassword,
   signInWithPopup,
   type UserCredential,
 } from 'firebase/auth';
@@ -57,6 +58,30 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export async function signInWithFirebasePopup(): Promise<UserCredential> {
   return signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+}
+
+const ADMIN_EMAIL_DOMAIN = 'machlog.local';
+
+/**
+ * Admin console accounts sign in with a short username (e.g. "Admin01").
+ * Firebase Auth requires an email, so usernames are mapped internally to
+ * `<username>@machlog.local`; a full email address is also accepted as-is.
+ */
+export function resolveAdminLoginEmail(username: string): string {
+  const trimmed = username.trim().toLowerCase();
+  if (!trimmed) return '';
+  return trimmed.includes('@') ? trimmed : `${trimmed}@${ADMIN_EMAIL_DOMAIN}`;
+}
+
+export async function signInWithAdminCredentials(
+  username: string,
+  password: string
+): Promise<UserCredential> {
+  const email = resolveAdminLoginEmail(username);
+  if (!email) {
+    throw new Error('admin/empty-username');
+  }
+  return signInWithEmailAndPassword(auth, email, password);
 }
 
 export async function signInWithGoogle(): Promise<UserCredential> {

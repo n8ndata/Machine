@@ -1,25 +1,51 @@
-import { useState } from 'react';
-import { Factory, ArrowRight, ExternalLink } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Factory, ArrowRight, ExternalLink, ShieldCheck, KeyRound } from 'lucide-react';
 import { HERO_IMAGE_PATH } from '../lib/constants';
 
 interface AuthGateProps {
   onSignIn: () => Promise<void>;
   onFallbackPopupSignIn: () => Promise<void>;
+  onAdminSignIn: (username: string, password: string) => Promise<void>;
+  onClearAdminError: () => void;
   onEnterDemo: () => void;
   error: string | null;
+  adminError: string | null;
   signingIn: boolean;
+  adminSigningIn: boolean;
 }
 
 export function AuthGate({
   onSignIn,
   onFallbackPopupSignIn,
+  onAdminSignIn,
+  onClearAdminError,
   onEnterDemo,
   error,
+  adminError,
   signingIn,
+  adminSigningIn,
 }: AuthGateProps) {
   const [imgFailed, setImgFailed] = useState(false);
+  const [adminFormOpen, setAdminFormOpen] = useState(false);
+  const [adminUsername, setAdminUsername] = useState('Admin01');
+  const [adminPassword, setAdminPassword] = useState('');
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '/';
+  const busy = signingIn || adminSigningIn;
+  const canSubmitAdmin =
+    adminUsername.trim().length > 0 && adminPassword.length > 0 && !busy;
+
+  const closeAdminForm = () => {
+    setAdminFormOpen(false);
+    setAdminPassword('');
+    onClearAdminError();
+  };
+
+  const handleAdminSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canSubmitAdmin) return;
+    void onAdminSignIn(adminUsername, adminPassword);
+  };
 
   return (
     <div className="min-h-screen bg-[#F4F6F8] flex flex-col lg:flex-row">
@@ -53,7 +79,7 @@ export function AuthGate({
             <button
               type="button"
               onClick={onSignIn}
-              disabled={signingIn}
+              disabled={busy}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-6 py-3 bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
             >
               <span>{signingIn ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}</span>
@@ -63,7 +89,7 @@ export function AuthGate({
             <button
               type="button"
               onClick={onEnterDemo}
-              disabled={signingIn}
+              disabled={busy}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-white hover:bg-[#F8FAFC] disabled:opacity-60 text-[#0F172A] border border-[#E2E8F0] text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
             >
               <span>โหมดสาธิต (ไม่ต้องเข้าสู่ระบบ)</span>
@@ -76,7 +102,7 @@ export function AuthGate({
               <button
                 type="button"
                 onClick={onFallbackPopupSignIn}
-                disabled={signingIn}
+                disabled={busy}
                 className="underline hover:text-[#0F172A] transition-colors cursor-pointer disabled:opacity-50"
               >
                 ลองเข้าสู่ระบบด้วยวิธีสำรอง
@@ -93,6 +119,109 @@ export function AuthGate({
                 </a>
               )}
             </div>
+          </div>
+
+          {/* Separate sign-in entry for the admin console account */}
+          <div className="mt-6 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-md bg-white border border-[#E2E8F0] text-[#0F172A] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[#0F172A]">สำหรับผู้ดูแลระบบ</p>
+                <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
+                  เข้าสู่ระบบด้วยบัญชีผู้ดูแล (Admin01) เพื่อเปิดใช้หน้าหลังบ้านและดูข้อมูลทุกทีม
+                </p>
+              </div>
+            </div>
+
+            {!adminFormOpen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAdminError();
+                  setAdminFormOpen(true);
+                  setAdminPassword('');
+                }}
+                disabled={busy}
+                className="mt-3 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-[#EFF6FF] disabled:opacity-60 text-[#0F172A] border border-[#CBD5E1] text-sm font-medium rounded-md transition-colors cursor-pointer"
+              >
+                <KeyRound className="w-4 h-4 shrink-0" />
+                <span>เข้าสู่ระบบด้วย Admin01</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+            ) : (
+              <form onSubmit={handleAdminSubmit} className="mt-3 space-y-2.5">
+                <div>
+                  <label
+                    htmlFor="admin-username"
+                    className="block text-xs font-medium text-[#334155] mb-1"
+                  >
+                    ชื่อผู้ใช้
+                  </label>
+                  <input
+                    id="admin-username"
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    value={adminUsername}
+                    onChange={(e) => setAdminUsername(e.target.value)}
+                    disabled={adminSigningIn}
+                    placeholder="Admin01"
+                    className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/15"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="admin-password"
+                    className="block text-xs font-medium text-[#334155] mb-1"
+                  >
+                    รหัสผ่าน
+                  </label>
+                  <input
+                    id="admin-password"
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={adminPassword}
+                    onChange={(e) => setAdminPassword(e.target.value)}
+                    disabled={adminSigningIn}
+                    placeholder="กรอกรหัสผ่านผู้ดูแล"
+                    autoFocus
+                    className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/15"
+                  />
+                </div>
+                {adminError && (
+                  <p
+                    role="alert"
+                    className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-md px-3 py-2 leading-relaxed"
+                  >
+                    {adminError}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={!canSubmitAdmin}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-50 text-white text-sm font-medium rounded-md transition-colors cursor-pointer"
+                  >
+                    {adminSigningIn ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบผู้ดูแล'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closeAdminForm}
+                    disabled={adminSigningIn}
+                    className="px-4 py-2.5 bg-white hover:bg-[#F1F5F9] disabled:opacity-50 text-[#475569] border border-[#E2E8F0] text-sm font-medium rounded-md transition-colors cursor-pointer"
+                  >
+                    ยกเลิก
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <p className="mt-2.5 text-[11px] leading-relaxed text-[#94A3B8]">
+              บัญชีทั่วไปที่เข้าสู่ระบบด้วย Google จะเห็นเฉพาะข้อมูลทีมของตัวเอง และไม่มีเมนูหรือหน้า Admin
+            </p>
           </div>
 
           {error && (
