@@ -99,11 +99,35 @@ export function KpiReportModal({
   );
 
   const handlePrint = () => {
+    const el = document.getElementById('machlog-kpi-report');
+    // Scale the report so all content fits on a single A4 page.
+    if (el) {
+      const printableHeightPx = (297 - 24) * (96 / 25.4); // A4 minus 12mm margins top+bottom
+      const contentHeight = el.scrollHeight;
+      const scale =
+        contentHeight > printableHeightPx
+          ? Math.max(0.45, printableHeightPx / contentHeight)
+          : 1;
+      if (scale < 1) {
+        el.style.transform = `scale(${scale})`;
+        el.style.transformOrigin = 'top left';
+        el.style.width = `${100 / scale}%`;
+      }
+    }
     setPrinting(true);
+    const cleanup = () => {
+      if (el) {
+        el.style.transform = '';
+        el.style.transformOrigin = '';
+        el.style.width = '';
+      }
+      setPrinting(false);
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
     // Allow React to flush state before print dialog
     window.setTimeout(() => {
       window.print();
-      setPrinting(false);
     }, 50);
   };
 
@@ -120,19 +144,20 @@ export function KpiReportModal({
             position: absolute !important;
             left: 0 !important;
             top: 0 !important;
-            width: 100% !important;
+            width: 100%;
             margin: 0 !important;
-            padding: 16px !important;
+            padding: 12px !important;
             box-shadow: none !important;
           }
           .no-print { display: none !important; }
-          @page { margin: 12mm; size: A4; }
+          @page { margin: 10mm; size: A4; }
+          * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         }
       `}</style>
 
       <div
         id="machlog-kpi-report"
-        className="bg-white w-full max-w-[900px] max-h-[90vh] overflow-auto rounded-lg shadow-2xl print:max-h-none print:overflow-visible"
+        className="bg-white w-full max-w-[900px] max-h-[90vh] overflow-auto rounded-lg shadow-2xl print:max-h-none print:overflow-visible print:max-w-none"
       >
         {/* Toolbar */}
         <div className="no-print flex items-center justify-between px-6 py-3 border-b border-[#E2E8F0] bg-[#F8FAFC]">
