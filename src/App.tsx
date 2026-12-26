@@ -790,6 +790,7 @@ function MainApp() {
                   machines={machines}
                   logs={logs}
                   alerts={alerts}
+                  sheetMachineNames={sheetMachineNames}
                   onAddMachine={() => setMachineModalState({ open: true, editing: null })}
                   onAddLog={(machineId) => setLogModalState({ open: true, machineId })}
                   onLoadSampleData={handleLoadSampleData}
@@ -834,6 +835,7 @@ function MainApp() {
                 <LogsView
                   machines={machines}
                   logs={logs}
+                  sheetMachineNames={sheetMachineNames}
                   onAddLog={() => setLogModalState({ open: true })}
                   onDeleteLog={(l) =>
                     setConfirmTarget({
@@ -897,6 +899,7 @@ function MainApp() {
         <LogModal
           machines={machines}
           defaultMachineId={logModalState.machineId}
+          sheetMachineNames={sheetMachineNames}
           defaultOperator={effectiveUser.displayName || 'พนักงานควบคุมเครื่อง'}
           onClose={() => setLogModalState({ open: false })}
           onSave={handleSaveLog}
@@ -906,6 +909,7 @@ function MainApp() {
       {alertCreateOpen && machines.length > 0 && (
         <AlertCreateModal
           machines={machines}
+          sheetMachineNames={sheetMachineNames}
           onClose={() => setAlertCreateOpen(false)}
           onSave={handleCreateAlert}
         />

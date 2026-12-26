@@ -362,15 +362,21 @@ export function LogModal({
   defaultOperator,
   onClose,
   onSave,
+  sheetMachineNames = [],
 }: {
   machines: Machine[];
   defaultMachineId?: string;
   defaultOperator: string;
   onClose: () => void;
   onSave: (machine: Machine, data: LogFormInput) => Promise<void>;
+  sheetMachineNames?: string[];
 }) {
+  const selectableMachines =
+    sheetMachineNames.length > 0
+      ? machines.filter((m) => sheetMachineNames.includes(m.name))
+      : machines;
   const [form, setForm] = useState<LogFormInput>({
-    machineId: defaultMachineId || machines[0]?.id || '',
+    machineId: defaultMachineId || selectableMachines[0]?.id || '',
     logDate: todayIsoDate(),
     shift: 'morning',
     operatorName: defaultOperator,
@@ -386,7 +392,7 @@ export function LogModal({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const selectedMachine = machines.find((m) => m.id === form.machineId);
+  const selectedMachine = selectableMachines.find((m) => m.id === form.machineId);
   const projectedPmHours = selectedMachine
     ? selectedMachine.hoursSinceLastPm + (Number.isFinite(form.runningHours) ? form.runningHours : 0)
     : 0;
@@ -445,7 +451,7 @@ export function LogModal({
             onChange={(e) => setForm({ ...form, machineId: e.target.value })}
             className={inputCls}
           >
-            {machines.map((m) => (
+            {selectableMachines.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.code} — {m.name} (PM {formatNumber(m.hoursSinceLastPm, 1)}/{m.pmIntervalHours} ชม.)
               </option>
@@ -649,13 +655,19 @@ export function AlertCreateModal({
   machines,
   onClose,
   onSave,
+  sheetMachineNames = [],
 }: {
   machines: Machine[];
   onClose: () => void;
   onSave: (machine: Machine, data: AlertFormInput) => Promise<void>;
+  sheetMachineNames?: string[];
 }) {
+  const selectableMachines =
+    sheetMachineNames.length > 0
+      ? machines.filter((m) => sheetMachineNames.includes(m.name))
+      : machines;
   const [form, setForm] = useState<AlertFormInput>({
-    machineId: machines[0]?.id || '',
+    machineId: selectableMachines[0]?.id || '',
     alertType: 'corrective',
     priority: 'high',
     title: '',
@@ -669,7 +681,7 @@ export function AlertCreateModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const machine = machines.find((m) => m.id === form.machineId);
+    const machine = selectableMachines.find((m) => m.id === form.machineId);
     if (!machine) {
       setError('กรุณาเลือกเครื่องจักร');
       return;
@@ -704,7 +716,7 @@ export function AlertCreateModal({
             onChange={(e) => setForm({ ...form, machineId: e.target.value })}
             className={inputCls}
           >
-            {machines.map((m) => (
+            {selectableMachines.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.code} — {m.name}
               </option>

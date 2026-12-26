@@ -44,6 +44,7 @@ interface DashboardViewProps {
   onNavigateAlerts: () => void;
   onOpenAlertUpdate: (alert: MaintenanceAlert) => void;
   canEdit?: boolean;
+  sheetMachineNames?: string[];
 }
 
 type RangeDays = 7 | 14 | 30;
@@ -59,10 +60,16 @@ export function DashboardView({
   onNavigateAlerts,
   onOpenAlertUpdate,
   canEdit = true,
+  sheetMachineNames = [],
 }: DashboardViewProps) {
   const [rangeDays, setRangeDays] = useState<RangeDays>(14);
   const [selectedTrendMachineId, setSelectedTrendMachineId] = useState<string>('all');
   const [emptyImgFailed, setEmptyImgFailed] = useState(false);
+
+  const selectableMachines =
+    sheetMachineNames.length > 0
+      ? machines.filter((m) => sheetMachineNames.includes(m.name))
+      : machines;
 
   const rangeStartIso = useMemo(() => offsetIsoDate(-(rangeDays - 1)), [rangeDays]);
 
@@ -176,8 +183,8 @@ export function DashboardView({
 
   // Chart 4: Temperature & Vibration Trend
   const activeTrendMachine = useMemo(
-    () => machines.find((m) => m.id === selectedTrendMachineId) || null,
-    [machines, selectedTrendMachineId]
+    () => selectableMachines.find((m) => m.id === selectedTrendMachineId) || null,
+    [selectableMachines, selectedTrendMachineId]
   );
 
   const telemetrySeries = useMemo(() => {
@@ -597,7 +604,7 @@ export function DashboardView({
               className="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-md cursor-pointer max-w-[200px]"
             >
               <option value="all">ทุกเครื่อง (ค่าเฉลี่ย)</option>
-              {machines.map((m) => (
+              {selectableMachines.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.code} — {m.name}
                 </option>

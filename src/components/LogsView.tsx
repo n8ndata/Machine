@@ -10,9 +10,14 @@ interface LogsViewProps {
   onAddLog: () => void;
   onDeleteLog: (log: MachineLog) => void;
   canEdit?: boolean;
+  sheetMachineNames?: string[];
 }
 
-export function LogsView({ machines, logs, onAddLog, onDeleteLog, canEdit = true }: LogsViewProps) {
+export function LogsView({ machines, logs, onAddLog, onDeleteLog, canEdit = true, sheetMachineNames = [] }: LogsViewProps) {
+  const selectableMachines =
+    sheetMachineNames.length > 0
+      ? machines.filter((m) => sheetMachineNames.includes(m.name))
+      : machines;
   const [search, setSearch] = useState('');
   const [machineFilter, setMachineFilter] = useState('all');
   const [shiftFilter, setShiftFilter] = useState<'all' | ShiftType>('all');
@@ -69,7 +74,7 @@ export function LogsView({ machines, logs, onAddLog, onDeleteLog, canEdit = true
             className="px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-md text-[#0F172A] cursor-pointer"
           >
             <option value="all">ทุกเครื่องจักร</option>
-            {machines.map((m) => (
+            {selectableMachines.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.code} — {m.name}
               </option>
