@@ -36,11 +36,10 @@ jobs:
         run: |
           REPO_NAME="${GITHUB_REPOSITORY#*/}"
           if [[ "$REPO_NAME" == *.github.io ]]; then
-            BASE="/"
+            export VITE_BASE="/"
           else
-            BASE="/$REPO_NAME/"
+            export VITE_BASE="/$REPO_NAME/"
           fi
-          echo "VITE_BASE=$BASE" >> "$GITHUB_ENV"
           bun run build
 
       - name: Configure Pages
