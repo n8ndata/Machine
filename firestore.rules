@@ -2,12 +2,10 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Global default-deny safety net
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // === Global Primitives ===
     function isSignedIn() {
       return request.auth != null;
     }
@@ -59,7 +57,31 @@ service cloud.firestore {
       return s is string && s in ['open', 'in_progress', 'completed'];
     }
 
-    // === Validation Blueprints ===
+    function isValidTeamRole(s) {
+      return s is string && s in ['admin', 'editor', 'viewer'];
+    }
+
+    function memberDocId(teamId, userId) {
+      return teamId + '_' + userId;
+    }
+
+    function isTeamMember(teamId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/team_members/$(memberDocId(teamId, request.auth.uid)));
+    }
+
+    function teamRole(teamId) {
+      return get(/databases/$(database)/documents/team_members/$(memberDocId(teamId, request.auth.uid))).data.role;
+    }
+
+    function canEditTeam(teamId) {
+      return isTeamMember(teamId) && (teamRole(teamId) == 'admin' || teamRole(teamId) == 'editor');
+    }
+
+    function canManageTeam(teamId) {
+      return isTeamMember(teamId) && teamRole(teamId) == 'admin';
+    }
+
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
@@ -73,17 +95,18 @@ service cloud.firestore {
 
     function isValidMachine(data) {
       return data.keys().hasAll([
-          'ownerId', 'code', 'name', 'zone', 'category', 'model', 'status',
+          'teamId', 'ownerId', 'code', 'name', 'zone', 'category', 'model', 'status',
           'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
           'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'lastLogDate',
           'notes', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'code', 'name', 'zone', 'category', 'model', 'status',
+          'teamId', 'ownerId', 'code', 'name', 'zone', 'category', 'model', 'status',
           'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
           'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'lastLogDate',
           'notes', 'createdAt', 'updatedAt'
         ])
+        && isValidId(data.teamId)
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && data.code is string && data.code.size() >= 1 && data.code.size() <= 24 && data.code.matches('^[A-Za-z0-9\\-_]+$')
@@ -106,15 +129,16 @@ service cloud.firestore {
 
     function isValidMachineLog(data) {
       return data.keys().hasAll([
-          'ownerId', 'machineId', 'machineCode', 'machineName', 'logDate',
+          'teamId', 'ownerId', 'machineId', 'machineCode', 'machineName', 'logDate',
           'shift', 'operatorName', 'status', 'runningHours', 'downtimeHours',
           'outputUnits', 'defectUnits', 'temperatureC', 'vibrationMmS', 'notes', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'machineId', 'machineCode', 'machineName', 'logDate',
+          'teamId', 'ownerId', 'machineId', 'machineCode', 'machineName', 'logDate',
           'shift', 'operatorName', 'status', 'runningHours', 'downtimeHours',
           'outputUnits', 'defectUnits', 'temperatureC', 'vibrationMmS', 'notes', 'createdAt'
         ])
+        && isValidId(data.teamId)
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && isValidId(data.machineId)
@@ -136,15 +160,16 @@ service cloud.firestore {
 
     function isValidMaintenanceAlert(data) {
       return data.keys().hasAll([
-          'ownerId', 'machineId', 'machineCode', 'machineName', 'alertType',
+          'teamId', 'ownerId', 'machineId', 'machineCode', 'machineName', 'alertType',
           'priority', 'status', 'title', 'description', 'dueDate',
           'assignedTo', 'resolutionNotes', 'resolvedAt', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'machineId', 'machineCode', 'machineName', 'alertType',
+          'teamId', 'ownerId', 'machineId', 'machineCode', 'machineName', 'alertType',
           'priority', 'status', 'title', 'description', 'dueDate',
           'assignedTo', 'resolutionNotes', 'resolvedAt', 'createdAt', 'updatedAt'
         ])
+        && isValidId(data.teamId)
         && isValidId(data.ownerId)
         && data.ownerId == request.auth.uid
         && isValidId(data.machineId)
@@ -163,12 +188,11 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function machineOwnedByCaller(machineId) {
+    function machineInSameTeam(machineId, teamId) {
       return exists(/databases/$(database)/documents/machines/$(machineId))
-        && get(/databases/$(database)/documents/machines/$(machineId)).data.ownerId == request.auth.uid;
+        && get(/databases/$(database)/documents/machines/$(machineId)).data.teamId == teamId;
     }
 
-    // === 1. Users (Private PII) ===
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
       allow list: if false;
@@ -189,84 +213,156 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // === 2. Machines ===
+    match /teams/{teamId} {
+      allow get: if isSignedIn() && isValidId(teamId) && isTeamMember(teamId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(teamId)
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(teamId)
+        && isTeamMember(teamId)
+        && teamRole(teamId) == 'admin'
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /team_members/{memberId} {
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || isTeamMember(resource.data.teamId));
+      allow list: if isSignedIn();
+      allow create: if isVerified()
+        && incoming().teamId is string && isValidId(incoming().teamId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'active'
+        && isValidTeamRole(incoming().role)
+        && incoming().email is string
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerId == request.auth.uid
+          || exists(/databases/$(database)/documents/team_invitations/$(incoming().teamId + '_' + request.auth.token.email.lower()))
+        );
+      allow update: if isVerified()
+        && isTeamMember(existing().teamId)
+        && teamRole(existing().teamId) == 'admin'
+        && incoming().teamId == existing().teamId
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time;
+      allow delete: if isVerified()
+        && isTeamMember(existing().teamId)
+        && (teamRole(existing().teamId) == 'admin' || existing().userId == request.auth.uid);
+    }
+
+    match /team_invitations/{inviteId} {
+      allow get: if isSignedIn() && (resource.data.email == request.auth.token.email.lower() || isTeamMember(resource.data.teamId));
+      allow list: if isSignedIn();
+      allow create: if isVerified()
+        && incoming().teamId is string && isValidId(incoming().teamId)
+        && isTeamMember(incoming().teamId)
+        && teamRole(incoming().teamId) == 'admin'
+        && incoming().email is string && incoming().email.size() >= 3
+        && isValidTeamRole(incoming().role)
+        && incoming().status == 'pending'
+        && incoming().invitedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isVerified()
+        && (
+          (resource.data.email == request.auth.token.email.lower() && incoming().status in ['accepted', 'declined'])
+          || (isTeamMember(resource.data.teamId) && teamRole(resource.data.teamId) == 'admin')
+        )
+        && incoming().teamId == existing().teamId
+        && incoming().email == existing().email;
+      allow delete: if isVerified()
+        && isTeamMember(resource.data.teamId)
+        && teamRole(resource.data.teamId) == 'admin';
+    }
+
     match /machines/{machineId} {
-      allow get: if isSignedIn() && isValidId(machineId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(machineId) && isTeamMember(existing().teamId);
+      allow list: if isSignedIn() && isTeamMember(resource.data.teamId);
       allow create: if isVerified()
         && isValidId(machineId)
         && isValidMachine(incoming())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isTeamMember(incoming().teamId)
+        && canEditTeam(incoming().teamId);
       allow update: if isVerified()
         && isValidId(machineId)
         && isValidMachine(incoming())
-        && existing().ownerId == request.auth.uid
+        && existing().teamId == incoming().teamId
+        && isTeamMember(existing().teamId)
+        && canEditTeam(existing().teamId)
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Edit machine specs / details
           incoming().diff(existing()).affectedKeys().hasOnly([
             'code', 'name', 'zone', 'category', 'model', 'status',
             'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
             'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'notes', 'updatedAt'
           ]) ||
-          // Action 2: Sync from shift operation log
           incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'accumulatedHours', 'hoursSinceLastPm', 'lastLogDate', 'updatedAt'
           ]) ||
-          // Action 3: Reset PM counter upon completed maintenance
           incoming().diff(existing()).affectedKeys().hasOnly([
             'hoursSinceLastPm', 'lastMaintenanceDate', 'status', 'updatedAt'
           ])
         );
-      allow delete: if isVerified() && isValidId(machineId) && existing().ownerId == request.auth.uid;
+      allow delete: if isVerified() && isValidId(machineId) && isTeamMember(existing().teamId) && canManageTeam(existing().teamId);
     }
 
-    // === 3. Machine Logs ===
     match /machine_logs/{logId} {
-      allow get: if isSignedIn() && isValidId(logId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(logId) && isTeamMember(existing().teamId);
+      allow list: if isSignedIn() && isTeamMember(resource.data.teamId);
       allow create: if isVerified()
         && isValidId(logId)
         && isValidMachineLog(incoming())
         && incoming().createdAt == request.time
-        && machineOwnedByCaller(incoming().machineId);
+        && isTeamMember(incoming().teamId)
+        && canEditTeam(incoming().teamId)
+        && machineInSameTeam(incoming().machineId, incoming().teamId);
       allow update: if false;
-      allow delete: if isVerified() && isValidId(logId) && existing().ownerId == request.auth.uid;
+      allow delete: if isVerified() && isValidId(logId) && isTeamMember(existing().teamId) && canEditTeam(existing().teamId);
     }
 
-    // === 4. Maintenance Alerts ===
     match /maintenance_alerts/{alertId} {
-      allow get: if isSignedIn() && isValidId(alertId) && existing().ownerId == request.auth.uid;
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(alertId) && isTeamMember(existing().teamId);
+      allow list: if isSignedIn() && isTeamMember(resource.data.teamId);
       allow create: if isVerified()
         && isValidId(alertId)
         && isValidMaintenanceAlert(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && machineOwnedByCaller(incoming().machineId);
+        && isTeamMember(incoming().teamId)
+        && canEditTeam(incoming().teamId)
+        && machineInSameTeam(incoming().machineId, incoming().teamId);
       allow update: if isVerified()
         && isValidId(alertId)
         && isValidMaintenanceAlert(incoming())
-        && existing().ownerId == request.auth.uid
+        && existing().teamId == incoming().teamId
+        && isTeamMember(existing().teamId)
+        && canEditTeam(existing().teamId)
         && existing().status != 'completed'
         && incoming().ownerId == existing().ownerId
         && incoming().machineId == existing().machineId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Progress status / assign / update details
           incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'priority', 'assignedTo', 'description', 'dueDate', 'title', 'resolutionNotes', 'resolvedAt', 'updatedAt'
           ]) ||
-          // Action 2: Quick status & resolution update
           incoming().diff(existing()).affectedKeys().hasOnly([
             'status', 'resolutionNotes', 'resolvedAt', 'updatedAt'
           ])
         );
-      allow delete: if isVerified() && isValidId(alertId) && existing().ownerId == request.auth.uid;
+      allow delete: if isVerified() && isValidId(alertId) && isTeamMember(existing().teamId) && canEditTeam(existing().teamId);
     }
   }
 }
