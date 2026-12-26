@@ -43,6 +43,7 @@ interface DashboardViewProps {
   seeding: boolean;
   onNavigateAlerts: () => void;
   onOpenAlertUpdate: (alert: MaintenanceAlert) => void;
+  canEdit?: boolean;
 }
 
 type RangeDays = 7 | 14 | 30;
@@ -57,6 +58,7 @@ export function DashboardView({
   seeding,
   onNavigateAlerts,
   onOpenAlertUpdate,
+  canEdit = true,
 }: DashboardViewProps) {
   const [rangeDays, setRangeDays] = useState<RangeDays>(14);
   const [selectedTrendMachineId, setSelectedTrendMachineId] = useState<string>('all');
@@ -231,23 +233,27 @@ export function DashboardView({
               และรับแจ้งเตือนรอบซ่อมบำรุง หรือโหลดชุดข้อมูลตัวอย่าง 6 เครื่องเพื่อทดลองดูกราฟวิเคราะห์ได้ทันที
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={onAddMachine}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4" />
-                เพิ่มเครื่องจักรแรก
-              </button>
-              <button
-                type="button"
-                onClick={onLoadSampleData}
-                disabled={seeding}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-[#F8FAFC] disabled:opacity-60 text-[#0F172A] border border-[#E2E8F0] text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <Database className="w-4 h-4" />
-                {seeding ? 'กำลังโหลดข้อมูล...' : 'โหลดข้อมูลตัวอย่าง (6 เครื่อง)'}
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={onAddMachine}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F172A] hover:bg-[#1E293B] text-white text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4" />
+                  เพิ่มเครื่องจักรแรก
+                </button>
+              )}
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={onLoadSampleData}
+                  disabled={seeding}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-white hover:bg-[#F8FAFC] disabled:opacity-60 text-[#0F172A] border border-[#E2E8F0] text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Database className="w-4 h-4" />
+                  {seeding ? 'กำลังโหลดข้อมูล...' : 'โหลดข้อมูลตัวอย่าง (6 เครื่อง)'}
+                </button>
+              )}
             </div>
           </div>
           <div className="lg:col-span-5 bg-[#E2E8F0] min-h-[240px] lg:min-h-[340px]">
@@ -381,13 +387,15 @@ export function DashboardView({
             {filteredLogs.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center border border-dashed border-[#E2E8F0] rounded-md p-6">
                 <p className="text-sm text-[#475569] mb-3">ยังไม่มีบันทึกรายงานในช่วง {rangeDays} วันนี้</p>
-                <button
-                  type="button"
-                  onClick={() => onAddLog()}
-                  className="px-4 py-2 text-xs font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] rounded-md cursor-pointer"
-                >
-                  บันทึกรายงานแรก
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onAddLog()}
+                    className="px-4 py-2 text-xs font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] rounded-md cursor-pointer"
+                  >
+                    บันทึกรายงานแรก
+                  </button>
+                )}
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
@@ -751,13 +759,15 @@ export function DashboardView({
                         )}
                       </td>
                       <td className="py-3.5 px-6 whitespace-nowrap text-right">
-                        <button
-                          type="button"
-                          onClick={() => onOpenAlertUpdate(alert)}
-                          className="text-xs font-medium text-[#1D4ED8] hover:text-[#1E40AF] cursor-pointer whitespace-nowrap"
-                        >
-                          อัปเดตงาน
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenAlertUpdate(alert)}
+                            className="text-xs font-medium text-[#1D4ED8] hover:text-[#1E40AF] cursor-pointer whitespace-nowrap"
+                          >
+                            อัปเดตงาน
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );
