@@ -27,7 +27,7 @@ export function AuthGate({
 }: AuthGateProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [adminFormOpen, setAdminFormOpen] = useState(false);
-  const [adminUsername, setAdminUsername] = useState('Admin01');
+  const [adminUsername, setAdminUsername] = useState('Admin');
   const [adminPassword, setAdminPassword] = useState('');
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '/';
@@ -130,7 +130,7 @@ export function AuthGate({
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-[#0F172A]">สำหรับผู้ดูแลระบบ</p>
                 <p className="text-xs text-[#64748B] mt-0.5 leading-relaxed">
-                  เข้าสู่ระบบด้วยบัญชีผู้ดูแล (Admin01) เพื่อเปิดใช้หน้าหลังบ้านและดูข้อมูลทุกทีม
+                  เข้าสู่ระบบด้วยบัญชีผู้ดูแล (Admin) เพื่อเปิดใช้หน้าหลังบ้านและจัดการข้อมูลทุกทีม
                 </p>
               </div>
             </div>
@@ -147,7 +147,7 @@ export function AuthGate({
                 className="mt-3 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white hover:bg-[#EFF6FF] disabled:opacity-60 text-[#0F172A] border border-[#CBD5E1] text-sm font-medium rounded-md transition-colors cursor-pointer"
               >
                 <KeyRound className="w-4 h-4 shrink-0" />
-                <span>เข้าสู่ระบบด้วย Admin01</span>
+                <span>เข้าสู่ระบบด้วย Admin</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             ) : (
@@ -167,7 +167,7 @@ export function AuthGate({
                     value={adminUsername}
                     onChange={(e) => setAdminUsername(e.target.value)}
                     disabled={adminSigningIn}
-                    placeholder="Admin01"
+                    placeholder="Admin"
                     className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-md text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/15"
                   />
                 </div>

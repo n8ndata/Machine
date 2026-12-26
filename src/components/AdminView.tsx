@@ -2,6 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Search, ShieldCheck } from 'lucide-react';
 import {
   EMPTY_ADMIN_DATA,
+  adminDeleteAlert,
+  adminDeleteInvitation,
+  adminDeleteLog,
+  adminDeleteMachine,
+  adminDeleteMember,
+  adminDeleteTeamCascade,
+  adminDeleteUserProfile,
+  adminUpdateAlert,
+  adminUpdateInvitation,
+  adminUpdateLog,
+  adminUpdateMachine,
+  adminUpdateMember,
+  adminUpdateTeam,
+  adminUpdateUserProfile,
   grantSuperAdmin,
   revokeSuperAdmin,
   subscribeAdminData,
@@ -9,11 +23,36 @@ import {
   type UserProfile,
 } from '../lib/adminService';
 import { describeFirestoreError, logFirestoreError, OperationType } from '../firebase';
-import { ConfirmModal } from './Modals';
-import { ADMIN_TABS, buildTeamNameMap, type AdminTab } from './admin/shared';
+import { ConfirmModal, MachineModal } from './Modals';
+import { ADMIN_TABS, buildTeamNameMap, type AdminActions, type AdminTab } from './admin/shared';
 import { OverviewPanel, ActivityPanel } from './admin/OverviewPanel';
 import { TeamsPanel, UsersPanel } from './admin/PeoplePanels';
 import { AlertsPanel, LogsPanel, MachinesPanel } from './admin/AssetPanels';
+import {
+  AlertEditModal,
+  InvitationEditModal,
+  LogEditModal,
+  MemberEditModal,
+  TeamEditModal,
+  UserEditModal,
+} from './admin/AdminEditModals';
+import type {
+  Machine,
+  MachineLog,
+  MaintenanceAlert,
+  Team,
+  TeamInvitation,
+  TeamMember,
+} from '../types';
+
+type AdminEditTarget =
+  | { kind: 'machine'; item: Machine }
+  | { kind: 'log'; item: MachineLog }
+  | { kind: 'alert'; item: MaintenanceAlert }
+  | { kind: 'team'; item: Team }
+  | { kind: 'member'; item: TeamMember }
+  | { kind: 'invitation'; item: TeamInvitation }
+  | { kind: 'user'; item: UserProfile };
 
 interface AdminViewProps {
   currentUid: string;
@@ -41,6 +80,7 @@ export function AdminView({ currentUid, currentEmail, onToast, onAccessLost }: A
   const [tab, setTab] = useState<AdminTab>('overview');
   const [teamFilter, setTeamFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
+  const [editTarget, setEditTarget] = useState<AdminEditTarget | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<{
     title: string;
     message: string;
@@ -116,7 +156,7 @@ export function AdminView({ currentUid, currentEmail, onToast, onAccessLost }: A
     if (grant) {
       setConfirmTarget({
         title: 'แต่งตั้งผู้ดูแลระบบสูงสุด (Super Admin)',
-        message: `ให้สิทธิ์ "${label}" เป็นผู้ดูแลระบบหลังบ้าน เพื่อดูข้อมูลทุกทีม ทุกสายงาน และทุกการใช้งานในระบบ?`,
+        message: `ให้สิทธิ์ "${label}" เป็นผู้ดูแลระบบหลังบ้าน เพื่อดูรายละเอียด แก้ไข และลบข้อมูลทุกทีม ทุกสายงาน และทุกการใช้งานในระบบ?`,
         confirmLabel: 'ให้สิทธิ์ Super Admin',
         onConfirm: async () => {
           await grantSuperAdmin({
@@ -144,12 +184,140 @@ export function AdminView({ currentUid, currentEmail, onToast, onAccessLost }: A
     }
   };
 
+  const requestDeleteMachine = (machine: Machine) => {
+    const relatedLogs = data.logs.filter((l) => l.machineId === machine.id).map((l) => l.id);
+    const relatedAlerts = data.alerts.filter((a) => a.machineId === machine.id).map((a) => a.id);
+    setConfirmTarget({
+      title: `ลบเครื่องจักร ${machine.code}`,
+      message: `ต้องการลบ "${machine.name}" (${teamName(machine.teamId)}) พร้อมบันทึกการทำงาน ${relatedLogs.length} รายการ และใบแจ้งซ่อม ${relatedAlerts.length} ใบของเครื่องนี้หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้`,
+      confirmLabel: 'ลบเครื่องจักร',
+      onConfirm: async () => {
+        await adminDeleteMachine(machine.id, relatedLogs, relatedAlerts);
+        onToast('success', `ลบเครื่องจักร ${machine.code} และข้อมูลที่เกี่ยวข้องแล้ว`);
+      },
+    });
+  };
+
+  const requestDeleteLog = (log: MachineLog) => {
+    setConfirmTarget({
+      title: `ลบบันทึกการทำงาน ${log.machineCode}`,
+      message: `ต้องการลบบันทึกวันที่ ${log.logDate} ของเครื่อง "${log.machineName}" (${teamName(log.teamId)}) หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้`,
+      confirmLabel: 'ลบบันทึก',
+      onConfirm: async () => {
+        await adminDeleteLog(log.id);
+        onToast('success', `ลบบันทึกการทำงาน ${log.machineCode} วันที่ ${log.logDate} แล้ว`);
+      },
+    });
+  };
+
+  const requestDeleteAlert = (alert: MaintenanceAlert) => {
+    setConfirmTarget({
+      title: 'ลบใบแจ้งซ่อม',
+      message: `ต้องการลบใบแจ้งซ่อม "${alert.title}" ของเครื่อง ${alert.machineCode} (${teamName(alert.teamId)}) หรือไม่? การดำเนินการนี้ไม่สามารถย้อนกลับได้`,
+      confirmLabel: 'ลบใบแจ้งซ่อม',
+      onConfirm: async () => {
+        await adminDeleteAlert(alert.id);
+        onToast('success', `ลบใบแจ้งซ่อม "${alert.title}" แล้ว`);
+      },
+    });
+  };
+
+  const requestDeleteTeam = (team: Team) => {
+    const memberIds = data.members.filter((m) => m.teamId === team.id).map((m) => m.id);
+    const invitationIds = data.invitations.filter((i) => i.teamId === team.id).map((i) => i.id);
+    const teamMachines = data.machines.filter((m) => m.teamId === team.id);
+    const machineIds = teamMachines.map((m) => m.id);
+    const machineIdSet = new Set(machineIds);
+    const logIds = data.logs
+      .filter((l) => l.teamId === team.id || machineIdSet.has(l.machineId))
+      .map((l) => l.id);
+    const alertIds = data.alerts
+      .filter((a) => a.teamId === team.id || machineIdSet.has(a.machineId))
+      .map((a) => a.id);
+    setConfirmTarget({
+      title: `ลบทีม "${team.name}"`,
+      message: `ต้องการลบทีมนี้และข้อมูลทั้งหมดในทีมหรือไม่? จะลบสมาชิก ${memberIds.length} คน, คำเชิญ ${invitationIds.length} รายการ, เครื่องจักร ${machineIds.length} เครื่อง, บันทึกการทำงาน ${logIds.length} รายการ และใบแจ้งซ่อม ${alertIds.length} ใบ — การดำเนินการนี้ไม่สามารถย้อนกลับได้`,
+      confirmLabel: 'ลบทีมและข้อมูลทั้งหมด',
+      onConfirm: async () => {
+        await adminDeleteTeamCascade(team.id, {
+          memberIds,
+          invitationIds,
+          machineIds,
+          logIds,
+          alertIds,
+        });
+        onToast('success', `ลบทีม "${team.name}" และข้อมูลในทีมทั้งหมดแล้ว`);
+      },
+    });
+  };
+
+  const requestDeleteMember = (member: TeamMember) => {
+    const label = member.email || member.userId;
+    setConfirmTarget({
+      title: 'ลบสมาชิกออกจากทีม',
+      message: `ต้องการลบ "${label}" ออกจากทีม "${teamName(member.teamId)}" หรือไม่? ผู้ใช้นี้จะไม่สามารถเข้าถึงข้อมูลของทีมนี้ได้อีก`,
+      confirmLabel: 'ลบสมาชิก',
+      onConfirm: async () => {
+        await adminDeleteMember(member.id);
+        onToast('success', `ลบสมาชิก ${label} ออกจากทีมแล้ว`);
+      },
+    });
+  };
+
+  const requestDeleteInvitation = (invitation: TeamInvitation) => {
+    setConfirmTarget({
+      title: 'ลบคำเชิญสมาชิก',
+      message: `ต้องการลบคำเชิญของ "${invitation.email}" เข้าร่วมทีม "${teamName(invitation.teamId)}" หรือไม่?`,
+      confirmLabel: 'ลบคำเชิญ',
+      onConfirm: async () => {
+        await adminDeleteInvitation(invitation.id);
+        onToast('success', `ลบคำเชิญของ ${invitation.email} แล้ว`);
+      },
+    });
+  };
+
+  const requestDeleteUser = (profile: UserProfile) => {
+    const targetUid = profile.uid || profile.id;
+    if (targetUid === currentUid) {
+      onToast('warning', 'ไม่สามารถลบโปรไฟล์ของผู้ดูแลระบบที่กำลังใช้งานอยู่ได้');
+      return;
+    }
+    const label = profile.email || profile.displayName || targetUid;
+    setConfirmTarget({
+      title: 'ลบโปรไฟล์ผู้ใช้',
+      message: `ต้องการลบเอกสารโปรไฟล์ของ "${label}" ออกจาก Firestore หรือไม่? บัญชีล็อกอิน Firebase Authentication จะยังอยู่ (ต้องลบผ่าน Firebase Console) และหากผู้ใช้นี้เข้าสู่ระบบอีกครั้ง ระบบจะสร้างโปรไฟล์ใหม่ให้`,
+      confirmLabel: 'ลบโปรไฟล์',
+      onConfirm: async () => {
+        await adminDeleteUserProfile(targetUid);
+        onToast('success', `ลบโปรไฟล์ผู้ใช้ ${label} แล้ว`);
+      },
+    });
+  };
+
+  const actions: AdminActions = {
+    onEditMachine: (machine) => setEditTarget({ kind: 'machine', item: machine }),
+    onDeleteMachine: requestDeleteMachine,
+    onEditLog: (log) => setEditTarget({ kind: 'log', item: log }),
+    onDeleteLog: requestDeleteLog,
+    onEditAlert: (alert) => setEditTarget({ kind: 'alert', item: alert }),
+    onDeleteAlert: requestDeleteAlert,
+    onEditTeam: (team) => setEditTarget({ kind: 'team', item: team }),
+    onDeleteTeam: requestDeleteTeam,
+    onEditMember: (member) => setEditTarget({ kind: 'member', item: member }),
+    onDeleteMember: requestDeleteMember,
+    onEditInvitation: (invitation) => setEditTarget({ kind: 'invitation', item: invitation }),
+    onDeleteInvitation: requestDeleteInvitation,
+    onEditUser: (profile) => setEditTarget({ kind: 'user', item: profile }),
+    onDeleteUser: requestDeleteUser,
+  };
+
   const panelProps = {
     data,
     teamFilter,
     teamName,
     search,
     onToast,
+    actions,
   };
 
   const hasFilter = teamFilter !== 'all' || search.trim() !== '';
@@ -165,7 +333,7 @@ export function AdminView({ currentUid, currentEmail, onToast, onAccessLost }: A
           <div className="min-w-0">
             <h2 className="text-base font-semibold leading-tight">ระบบหลังบ้านผู้ดูแลระบบสูงสุด (Super Admin Console)</h2>
             <p className="text-xs text-white/70 mt-1 leading-relaxed">
-              ดูรายละเอียดข้อมูลทั้งหมดของทุกทีม ทุกสายงาน และทุกการใช้งานแบบเรียลไทม์
+              ดูรายละเอียด แก้ไข และลบข้อมูลทั้งหมดของทุกทีม ทุกสายงาน และทุกการใช้งานแบบเรียลไทม์
               {currentEmail ? ` • เข้าสู่ระบบในฐานะ ${currentEmail}` : ''}
             </p>
           </div>
@@ -280,6 +448,82 @@ export function AdminView({ currentUid, currentEmail, onToast, onAccessLost }: A
           confirmLabel={confirmTarget.confirmLabel}
           onClose={() => setConfirmTarget(null)}
           onConfirm={confirmTarget.onConfirm}
+        />
+      )}
+
+      {/* Edit modals */}
+      {editTarget?.kind === 'machine' && (
+        <MachineModal
+          editing={editTarget.item}
+          onClose={() => setEditTarget(null)}
+          onSave={async (input) => {
+            await adminUpdateMachine(editTarget.item.id, input);
+            onToast('success', `อัปเดตข้อมูลเครื่องจักร ${input.code} แล้ว`);
+          }}
+        />
+      )}
+      {editTarget?.kind === 'log' && (
+        <LogEditModal
+          log={editTarget.item}
+          teamLabel={teamName(editTarget.item.teamId)}
+          onClose={() => setEditTarget(null)}
+          onSave={async (input) => {
+            await adminUpdateLog(editTarget.item.id, input);
+            onToast('success', `อัปเดตบันทึกการทำงาน ${editTarget.item.machineCode} แล้ว`);
+          }}
+        />
+      )}
+      {editTarget?.kind === 'alert' && (
+        <AlertEditModal
+          alert={editTarget.item}
+          teamLabel={teamName(editTarget.item.teamId)}
+          onClose={() => setEditTarget(null)}
+          onSave={async (input) => {
+            await adminUpdateAlert(editTarget.item.id, input);
+            onToast('success', `อัปเดตใบแจ้งซ่อม "${input.title}" แล้ว`);
+          }}
+        />
+      )}
+      {editTarget?.kind === 'team' && (
+        <TeamEditModal
+          team={editTarget.item}
+          onClose={() => setEditTarget(null)}
+          onSave={async (name) => {
+            await adminUpdateTeam(editTarget.item.id, name);
+            onToast('success', `อัปเดตชื่อทีม "${name}" แล้ว`);
+          }}
+        />
+      )}
+      {editTarget?.kind === 'member' && (
+        <MemberEditModal
+          member={editTarget.item}
+          teamLabel={teamName(editTarget.item.teamId)}
+          onClose={() => setEditTarget(null)}
+          onSave={async (input) => {
+            await adminUpdateMember(editTarget.item.id, input);
+            onToast('success', `อัปเดตสมาชิก ${editTarget.item.email || editTarget.item.userId} แล้ว`);
+          }}
+        />
+      )}
+      {editTarget?.kind === 'invitation' && (
+        <InvitationEditModal
+          invitation={editTarget.item}
+          teamLabel={teamName(editTarget.item.teamId)}
+          onClose={() => setEditTarget(null)}
+          onSave={async (input) => {
+            await adminUpdateInvitation(editTarget.item.id, input);
+            onToast('success', `อัปเดตคำเชิญของ ${editTarget.item.email} แล้ว`);
+          }}
+        />
+      )}
+      {editTarget?.kind === 'user' && (
+        <UserEditModal
+          profile={editTarget.item}
+          onClose={() => setEditTarget(null)}
+          onSave={async (input) => {
+            await adminUpdateUserProfile(editTarget.item.uid || editTarget.item.id, input);
+            onToast('success', `อัปเดตโปรไฟล์ ${input.displayName} แล้ว`);
+          }}
         />
       )}
     </div>

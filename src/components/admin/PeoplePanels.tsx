@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ShieldCheck, ShieldOff, Users } from 'lucide-react';
+import { Pencil, ShieldCheck, ShieldOff, Trash2, Users } from 'lucide-react';
 import {
+  DetailActions,
   DetailDrawer,
   DetailRow,
   DetailSection,
@@ -24,7 +25,7 @@ interface TeamsPanelProps extends PanelProps {
   onOpenTeam?: (teamId: string) => void;
 }
 
-export function TeamsPanel({ data, teamFilter, teamName, search }: TeamsPanelProps) {
+export function TeamsPanel({ data, teamFilter, teamName, search, actions }: TeamsPanelProps) {
   const q = search.trim().toLowerCase();
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
 
@@ -71,6 +72,15 @@ export function TeamsPanel({ data, teamFilter, teamName, search }: TeamsPanelPro
   const selectedTeam = selectedTeamId ? data.teams.find((t) => t.id === selectedTeamId) || null : null;
   const selectedMembers = selectedTeam ? membersByTeam.get(selectedTeam.id) || [] : [];
   const selectedInvites = selectedTeam ? invitesByTeam.get(selectedTeam.id) || [] : [];
+  const selectedTeamMachines = selectedTeam
+    ? data.machines.filter((m) => m.teamId === selectedTeam.id)
+    : [];
+  const selectedTeamLogs = selectedTeam
+    ? data.logs.filter((l) => l.teamId === selectedTeam.id)
+    : [];
+  const selectedTeamAlerts = selectedTeam
+    ? data.alerts.filter((a) => a.teamId === selectedTeam.id)
+    : [];
 
   const filteredInvites = useMemo(() => {
     return data.invitations
@@ -131,14 +141,14 @@ export function TeamsPanel({ data, teamFilter, teamName, search }: TeamsPanelPro
       <div>
         <h2 className="text-sm font-semibold text-[#0F172A] mb-3">คำเชิญสมาชิกทั้งหมด ({filteredInvites.length})</h2>
         <TableShell>
-          <Thead columns={['อีเมลผู้ถูกเชิญ', 'ทีม / สายงาน', 'บทบาท', 'สถานะ', 'ผู้เชิญ (uid)', 'วันที่เชิญ']} />
+          <Thead columns={['อีเมลผู้ถูกเชิญ', 'ทีม / สายงาน', 'บทบาท', 'สถานะ', 'ผู้เชิญ (uid)', 'วันที่เชิญ', 'จัดการ']} />
           <tbody>
             {filteredInvites.length === 0 ? (
-              <EmptyRow colSpan={6} text="ไม่มีคำเชิญ" />
+              <EmptyRow colSpan={7} text="ไม่มีคำเชิญ" />
             ) : (
               filteredInvites.map((i) => (
                 <tr key={i.id} className="border-b border-[#F1F5F9] last:border-b-0 hover:bg-[#F8FAFC]">
-                  <td className="px-4 py-3 text-[#0F172A]">{i.email}</td>
+                  <td className="px-4 py-3 text-[#0F172A] break-all">{i.email}</td>
                   <td className="px-4 py-3 text-xs text-[#475569]">{teamName(i.teamId)}</td>
                   <td className="px-4 py-3"><RoleBadge role={i.role} /></td>
                   <td className="px-4 py-3">
@@ -149,6 +159,24 @@ export function TeamsPanel({ data, teamFilter, teamName, search }: TeamsPanelPro
                   </td>
                   <td className="px-4 py-3 text-[11px] font-mono text-[#64748B] break-all">{i.invitedBy}</td>
                   <td className="px-4 py-3 text-xs text-[#475569] whitespace-nowrap">{formatDateTime(i.createdAt)}</td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => actions.onEditInvitation(i)}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#0F172A] border border-[#E2E8F0] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" /> แก้ไข
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => actions.onDeleteInvitation(i)}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEF2F2] rounded cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" /> ลบ
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
@@ -164,6 +192,14 @@ export function TeamsPanel({ data, teamFilter, teamName, search }: TeamsPanelPro
       >
         {selectedTeam && (
           <>
+            <DetailActions
+              onEdit={() => actions.onEditTeam(selectedTeam)}
+              onDelete={() => actions.onDeleteTeam(selectedTeam)}
+              editLabel="แก้ไขชื่อทีม"
+              deleteLabel="ลบทีมและข้อมูลทั้งหมดในทีม"
+              deleteHint={`ลบทีมนี้พร้อมสมาชิก ${selectedMembers.length} คน, คำเชิญ ${selectedInvites.length} รายการ, เครื่องจักร ${selectedTeamMachines.length} เครื่อง, บันทึก ${selectedTeamLogs.length} รายการ และใบแจ้งซ่อม ${selectedTeamAlerts.length} ใบ`}
+            />
+
             <DetailSection title="ข้อมูลทีม">
               <DetailRow label="ชื่อทีม">{selectedTeam.name}</DetailRow>
               <DetailRow label="Team ID"><span className="font-mono text-xs">{selectedTeam.id}</span></DetailRow>
@@ -198,6 +234,22 @@ export function TeamsPanel({ data, teamFilter, teamName, search }: TeamsPanelPro
                         เข้าร่วม {formatDateTime(m.createdAt)}
                         {m.invitedBy ? ` • ผู้เชิญ ${m.invitedBy}` : ''}
                       </p>
+                      <div className="flex items-center gap-1.5 mt-2">
+                        <button
+                          type="button"
+                          onClick={() => actions.onEditMember(m)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#0F172A] border border-[#E2E8F0] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" /> แก้ไขบทบาท/สถานะ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => actions.onDeleteMember(m)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEF2F2] rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" /> ลบสมาชิก
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -210,17 +262,35 @@ export function TeamsPanel({ data, teamFilter, teamName, search }: TeamsPanelPro
               ) : (
                 <div className="border border-[#E2E8F0] rounded-md divide-y divide-[#F1F5F9]">
                   {selectedInvites.map((i) => (
-                    <div key={i.id} className="px-3 py-2.5 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm text-[#0F172A] break-all">{i.email}</p>
-                        <p className="text-[11px] text-[#64748B]">{formatDateTime(i.createdAt)}</p>
+                    <div key={i.id} className="px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm text-[#0F172A] break-all">{i.email}</p>
+                          <p className="text-[11px] text-[#64748B]">{formatDateTime(i.createdAt)}</p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <RoleBadge role={i.role} />
+                          <StatusBadge
+                            label={INVITE_STATUS_LABEL[i.status] || i.status}
+                            tone={i.status === 'accepted' ? 'green' : i.status === 'declined' ? 'neutral' : 'amber'}
+                          />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <RoleBadge role={i.role} />
-                        <StatusBadge
-                          label={INVITE_STATUS_LABEL[i.status] || i.status}
-                          tone={i.status === 'accepted' ? 'green' : i.status === 'declined' ? 'neutral' : 'amber'}
-                        />
+                      <div className="flex items-center gap-1.5 mt-2">
+                        <button
+                          type="button"
+                          onClick={() => actions.onEditInvitation(i)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#0F172A] border border-[#E2E8F0] hover:bg-[#F1F5F9] rounded cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" /> แก้ไขคำเชิญ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => actions.onDeleteInvitation(i)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEF2F2] rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" /> ลบคำเชิญ
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -239,7 +309,7 @@ interface UsersPanelProps extends PanelProps {
   onRequestToggleSuperAdmin: (profile: UserProfile, grant: boolean) => void;
 }
 
-export function UsersPanel({ data, teamFilter, teamName, search, currentUid, onRequestToggleSuperAdmin }: UsersPanelProps) {
+export function UsersPanel({ data, teamFilter, teamName, search, currentUid, actions, onRequestToggleSuperAdmin }: UsersPanelProps) {
   const q = search.trim().toLowerCase();
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
 
@@ -358,6 +428,19 @@ export function UsersPanel({ data, teamFilter, teamName, search, currentUid, onR
       >
         {selectedUser && (
           <>
+            <DetailActions
+              onEdit={() => actions.onEditUser(selectedUser)}
+              onDelete={() => actions.onDeleteUser(selectedUser)}
+              editLabel="แก้ไขโปรไฟล์"
+              deleteLabel="ลบโปรไฟล์ผู้ใช้"
+              deleteDisabled={selectedUidValue === currentUid}
+              deleteHint={
+                selectedUidValue === currentUid
+                  ? 'ไม่สามารถลบโปรไฟล์ของผู้ดูแลระบบที่กำลังใช้งานอยู่ได้'
+                  : 'ลบเฉพาะเอกสารโปรไฟล์ใน Firestore (บัญชีล็อกอิน Firebase Authentication ต้องลบผ่าน Firebase Console) หากผู้ใช้เข้าสู่ระบบอีกครั้งระบบจะสร้างโปรไฟล์ใหม่ให้'
+              }
+            />
+
             <DetailSection title="ข้อมูลบัญชี">
               <DetailRow label="ชื่อที่แสดง">{selectedUser.displayName || '—'}</DetailRow>
               <DetailRow label="อีเมล">{selectedUser.email || '—'}</DetailRow>
@@ -429,7 +512,7 @@ export function UsersPanel({ data, teamFilter, teamName, search, currentUid, onR
                     <ShieldCheck className="w-4 h-4" /> แต่งตั้งเป็น Super Admin
                   </button>
                   <p className="text-[11px] text-[#64748B] mt-2 leading-relaxed">
-                    ผู้ดูแลระบบสูงสุดสามารถดูข้อมูลทุกทีม ทุกสายงาน และทุกการใช้งานในระบบหลังบ้าน รวมถึงจัดการสิทธิ์ผู้ดูแลระบบคนอื่นได้
+                    ผู้ดูแลระบบสูงสุดสามารถดู แก้ไข และลบข้อมูลทุกทีม ทุกสายงาน และทุกการใช้งานในระบบหลังบ้าน รวมถึงจัดการสิทธิ์ผู้ดูแลระบบคนอื่นได้
                   </p>
                 </>
               )}

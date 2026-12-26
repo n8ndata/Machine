@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import type { Timestamp } from 'firebase/firestore';
-import { X } from 'lucide-react';
+import { Pencil, Trash2, X } from 'lucide-react';
 import {
   ALERT_PRIORITY_META,
   ALERT_STATUS_META,
@@ -8,8 +8,19 @@ import {
   MACHINE_STATUS_META,
   SHIFT_SHORT_LABELS,
 } from '../../lib/constants';
-import type { AdminData } from '../../lib/adminService';
-import type { AlertStatus, MachineStatus, ShiftType, Team, TeamRole } from '../../types';
+import type { AdminData, UserProfile } from '../../lib/adminService';
+import type {
+  AlertStatus,
+  Machine,
+  MachineLog,
+  MachineStatus,
+  MaintenanceAlert,
+  ShiftType,
+  Team,
+  TeamInvitation,
+  TeamMember,
+  TeamRole,
+} from '../../types';
 
 export type AdminTab =
   | 'overview'
@@ -423,10 +434,74 @@ export function DetailRow({ label, children }: { label: string; children: ReactN
   );
 }
 
+export interface AdminActions {
+  onEditMachine: (machine: Machine) => void;
+  onDeleteMachine: (machine: Machine) => void;
+  onEditLog: (log: MachineLog) => void;
+  onDeleteLog: (log: MachineLog) => void;
+  onEditAlert: (alert: MaintenanceAlert) => void;
+  onDeleteAlert: (alert: MaintenanceAlert) => void;
+  onEditTeam: (team: Team) => void;
+  onDeleteTeam: (team: Team) => void;
+  onEditMember: (member: TeamMember) => void;
+  onDeleteMember: (member: TeamMember) => void;
+  onEditInvitation: (invitation: TeamInvitation) => void;
+  onDeleteInvitation: (invitation: TeamInvitation) => void;
+  onEditUser: (profile: UserProfile) => void;
+  onDeleteUser: (profile: UserProfile) => void;
+}
+
+export function DetailActions({
+  onEdit,
+  onDelete,
+  editLabel = 'แก้ไขข้อมูล',
+  deleteLabel = 'ลบข้อมูล',
+  deleteDisabled = false,
+  deleteHint,
+  children,
+}: {
+  onEdit?: () => void;
+  onDelete?: () => void;
+  editLabel?: string;
+  deleteLabel?: string;
+  deleteDisabled?: boolean;
+  deleteHint?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {onEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] rounded-md cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5" /> {editLabel}
+          </button>
+        )}
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            disabled={deleteDisabled}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#B91C1C] bg-white border border-[#FECACA] hover:bg-[#FEF2F2] disabled:opacity-50 disabled:cursor-not-allowed rounded-md cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> {deleteLabel}
+          </button>
+        )}
+        {children}
+      </div>
+      {deleteHint && <p className="text-[11px] text-[#64748B] leading-relaxed">{deleteHint}</p>}
+    </div>
+  );
+}
+
 export interface PanelProps {
   data: AdminData;
   teamFilter: string;
   teamName: (teamId?: string | null) => string;
   search: string;
   onToast: (kind: 'success' | 'warning', text: string) => void;
+  actions: AdminActions;
 }

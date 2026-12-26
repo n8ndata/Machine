@@ -63,7 +63,7 @@ export async function signInWithFirebasePopup(): Promise<UserCredential> {
 const ADMIN_EMAIL_DOMAIN = 'machlog.local';
 
 /**
- * Admin console accounts sign in with a short username (e.g. "Admin01").
+ * Admin console accounts sign in with a short username (e.g. "Admin").
  * Firebase Auth requires an email, so usernames are mapped internally to
  * `<username>@machlog.local`; a full email address is also accepted as-is.
  */

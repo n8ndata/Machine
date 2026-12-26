@@ -21,6 +21,11 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/super_admins/$(request.auth.uid));
     }
 
+    // Super admin ที่เขียน/แก้ไข/ลบข้อมูลของทุกทีมได้ผ่านระบบหลังบ้าน
+    function isSuperAdminWriter() {
+      return isVerified() && isSuperAdmin();
+    }
+
     function isValidId(id) {
       return id is string
         && id.size() >= 1
@@ -215,15 +220,26 @@ service cloud.firestore {
         && isValidUserProfile(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
-        && isValidId(userId)
-        && request.auth.uid == userId
-        && isValidUserProfile(incoming())
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
-      allow delete: if false;
+      allow update: if isValidId(userId) && (
+        (isVerified()
+          && request.auth.uid == userId
+          && isValidUserProfile(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']))
+        || (isSuperAdminWriter()
+          && incoming().keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 100
+          && incoming().email is string && incoming().email.size() >= 3 && incoming().email.size() <= 150
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']))
+      );
+      // Super admin ลบเอกสารโปรไฟล์ได้ (บัญชี Firebase Auth ต้องลบผ่าน Console/Admin SDK)
+      allow delete: if isSuperAdminWriter() && isValidId(userId);
     }
 
     match /teams/{teamId} {
@@ -237,13 +253,16 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isVerified()
         && isValidId(teamId)
-        && isTeamMember(teamId)
-        && teamRole(teamId) == 'admin'
+        && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']);
-      allow delete: if false;
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+        && (
+          (isTeamMember(teamId) && teamRole(teamId) == 'admin')
+          || isSuperAdminWriter()
+        );
+      allow delete: if isSuperAdminWriter() && isValidId(teamId);
     }
 
     match /team_members/{memberId} {
@@ -263,17 +282,25 @@ service cloud.firestore {
           || exists(/databases/$(database)/documents/team_invitations/$(incoming().teamId + '_' + request.auth.token.email.lower()))
         );
       allow update: if isVerified()
-        && isTeamMember(existing().teamId)
-        && teamRole(existing().teamId) == 'admin'
+        && isValidId(memberId)
         && incoming().teamId == existing().teamId
         && incoming().userId == existing().userId
         && incoming().email == existing().email
         && isValidTeamRole(incoming().role)
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
-      allow delete: if isVerified()
-        && isTeamMember(existing().teamId)
-        && (teamRole(existing().teamId) == 'admin' || existing().userId == request.auth.uid);
+        && incoming().updatedAt == request.time
+        && (
+          (isTeamMember(existing().teamId) && teamRole(existing().teamId) == 'admin')
+          || (isSuperAdminWriter()
+            && incoming().status is string && incoming().status in ['active', 'invited']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(memberId) && (
+        (isVerified()
+          && isTeamMember(existing().teamId)
+          && (teamRole(existing().teamId) == 'admin' || existing().userId == request.auth.uid))
+        || isSuperAdminWriter()
+      );
     }
 
     match /team_invitations/{inviteId} {
@@ -292,6 +319,7 @@ service cloud.firestore {
       allow update: if isVerified()
         && incoming().teamId == existing().teamId
         && incoming().email == existing().email
+        && isValidTeamRole(incoming().role)
         && (
           (
             resource.data.email == request.auth.token.email.lower()
@@ -305,10 +333,16 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'invitedBy', 'createdAt'])
             && incoming().createdAt == request.time
           )
+          || (
+            isSuperAdminWriter()
+            && incoming().status in ['pending', 'accepted', 'declined']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role'])
+          )
         );
-      allow delete: if isVerified()
-        && isTeamMember(resource.data.teamId)
-        && teamRole(resource.data.teamId) == 'admin';
+      allow delete: if (
+        (isVerified() && isTeamMember(resource.data.teamId) && teamRole(resource.data.teamId) == 'admin')
+        || isSuperAdminWriter()
+      );
     }
 
     match /machines/{machineId} {
@@ -326,25 +360,40 @@ service cloud.firestore {
         && isValidId(machineId)
         && isValidMachine(incoming())
         && existing().teamId == incoming().teamId
-        && isTeamMember(existing().teamId)
-        && canEditTeam(existing().teamId)
         && incoming().ownerId == existing().ownerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'code', 'name', 'zone', 'category', 'model', 'status',
-            'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
-            'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'notes', 'updatedAt'
-          ]) ||
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'accumulatedHours', 'hoursSinceLastPm', 'lastLogDate', 'updatedAt'
-          ]) ||
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'hoursSinceLastPm', 'lastMaintenanceDate', 'status', 'updatedAt'
-          ])
+          (
+            isTeamMember(existing().teamId)
+            && canEditTeam(existing().teamId)
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'code', 'name', 'zone', 'category', 'model', 'status',
+                'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
+                'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'notes', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'accumulatedHours', 'hoursSinceLastPm', 'lastLogDate', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'hoursSinceLastPm', 'lastMaintenanceDate', 'status', 'updatedAt'
+              ])
+            )
+          )
+          || (
+            isSuperAdminWriter()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'code', 'name', 'zone', 'category', 'model', 'status',
+              'pmIntervalHours', 'accumulatedHours', 'hoursSinceLastPm',
+              'tempLimitC', 'vibrationLimitMmS', 'lastMaintenanceDate', 'lastLogDate', 'notes', 'updatedAt'
+            ])
+          )
         );
-      allow delete: if isVerified() && isValidId(machineId) && isTeamMember(existing().teamId) && canManageTeam(existing().teamId);
+      allow delete: if isValidId(machineId) && (
+        (isVerified() && isTeamMember(existing().teamId) && canManageTeam(existing().teamId))
+        || isSuperAdminWriter()
+      );
     }
 
     match /machine_logs/{logId} {
@@ -358,8 +407,23 @@ service cloud.firestore {
         && isTeamMember(incoming().teamId)
         && canEditTeam(incoming().teamId)
         && machineInSameTeam(incoming().machineId, incoming().teamId);
-      allow update: if false;
-      allow delete: if isVerified() && isValidId(logId) && isTeamMember(existing().teamId) && canEditTeam(existing().teamId);
+      // Super admin แก้ไขบันทึกย้อนหลังได้ (ไม่กระทบชั่วโมงสะสมของเครื่อง)
+      allow update: if isSuperAdminWriter()
+        && isValidId(logId)
+        && isValidMachineLog(incoming())
+        && incoming().teamId == existing().teamId
+        && incoming().ownerId == existing().ownerId
+        && incoming().machineId == existing().machineId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'machineCode', 'machineName', 'logDate', 'shift', 'operatorName', 'status',
+          'runningHours', 'downtimeHours', 'outputUnits', 'defectUnits',
+          'temperatureC', 'vibrationMmS', 'notes'
+        ]);
+      allow delete: if isValidId(logId) && (
+        (isVerified() && isTeamMember(existing().teamId) && canEditTeam(existing().teamId))
+        || isSuperAdminWriter()
+      );
     }
 
     match /maintenance_alerts/{alertId} {
@@ -378,22 +442,36 @@ service cloud.firestore {
         && isValidId(alertId)
         && isValidMaintenanceAlert(incoming())
         && existing().teamId == incoming().teamId
-        && isTeamMember(existing().teamId)
-        && canEditTeam(existing().teamId)
-        && existing().status != 'completed'
         && incoming().ownerId == existing().ownerId
         && incoming().machineId == existing().machineId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'priority', 'assignedTo', 'description', 'dueDate', 'title', 'resolutionNotes', 'resolvedAt', 'updatedAt'
-          ]) ||
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'resolutionNotes', 'resolvedAt', 'updatedAt'
-          ])
+          (
+            isTeamMember(existing().teamId)
+            && canEditTeam(existing().teamId)
+            && existing().status != 'completed'
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'priority', 'assignedTo', 'description', 'dueDate', 'title', 'resolutionNotes', 'resolvedAt', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'resolutionNotes', 'resolvedAt', 'updatedAt'
+              ])
+            )
+          )
+          || (
+            isSuperAdminWriter()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'machineCode', 'machineName', 'alertType', 'priority', 'status', 'title',
+              'description', 'dueDate', 'assignedTo', 'resolutionNotes', 'resolvedAt', 'updatedAt'
+            ])
+          )
         );
-      allow delete: if isVerified() && isValidId(alertId) && isTeamMember(existing().teamId) && canEditTeam(existing().teamId);
+      allow delete: if isValidId(alertId) && (
+        (isVerified() && isTeamMember(existing().teamId) && canEditTeam(existing().teamId))
+        || isSuperAdminWriter()
+      );
     }
   }
 }

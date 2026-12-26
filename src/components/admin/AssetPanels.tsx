@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import {
   ALERT_STATUS_LABEL,
   AlertStatusBadge,
+  DetailActions,
   DetailDrawer,
   DetailRow,
   DetailSection,
@@ -30,7 +31,7 @@ import type { AlertStatus, Machine, MachineLog, MaintenanceAlert } from '../../t
 
 /* ---------- Machines ---------- */
 
-export function MachinesPanel({ data, teamFilter, teamName, search }: PanelProps) {
+export function MachinesPanel({ data, teamFilter, teamName, search, actions }: PanelProps) {
   const q = search.trim().toLowerCase();
   const [statusFilter, setStatusFilter] = useState<'all' | Machine['status']>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -138,6 +139,14 @@ export function MachinesPanel({ data, teamFilter, teamName, search }: PanelProps
       >
         {selected && (
           <>
+            <DetailActions
+              onEdit={() => actions.onEditMachine(selected)}
+              onDelete={() => actions.onDeleteMachine(selected)}
+              editLabel="แก้ไขเครื่องจักร"
+              deleteLabel="ลบเครื่องจักร"
+              deleteHint={`การลบเครื่องจักรจะลบบันทึกการทำงาน ${relatedLogs.length} รายการ และใบแจ้งซ่อม ${relatedAlerts.length} ใบของเครื่องนี้ทั้งหมดด้วย`}
+            />
+
             <DetailSection title="ข้อมูลเครื่องจักร">
               <DetailRow label="ทีม / สายงาน">{teamName(selected.teamId)}</DetailRow>
               <DetailRow label="Team ID"><span className="font-mono text-xs">{selected.teamId || '—'}</span></DetailRow>
@@ -213,7 +222,7 @@ export function MachinesPanel({ data, teamFilter, teamName, search }: PanelProps
 
 /* ---------- Logs ---------- */
 
-export function LogsPanel({ data, teamFilter, teamName, search }: PanelProps) {
+export function LogsPanel({ data, teamFilter, teamName, search, actions }: PanelProps) {
   const q = search.trim().toLowerCase();
   const [machineFilter, setMachineFilter] = useState('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -357,6 +366,14 @@ export function LogsPanel({ data, teamFilter, teamName, search }: PanelProps) {
       >
         {selected && (
           <>
+            <DetailActions
+              onEdit={() => actions.onEditLog(selected)}
+              onDelete={() => actions.onDeleteLog(selected)}
+              editLabel="แก้ไขบันทึก"
+              deleteLabel="ลบบันทึก"
+              deleteHint="ลบรายงานการทำงานรายการนี้ถาวร (ไม่ปรับชั่วโมงสะสมของเครื่องจักรย้อนหลัง)"
+            />
+
             <DetailSection title="รายละเอียดการบันทึก">
               <DetailRow label="ทีม / สายงาน">{teamName(selected.teamId)}</DetailRow>
               <DetailRow label="Team ID"><span className="font-mono text-xs">{selected.teamId || '—'}</span></DetailRow>
@@ -386,7 +403,7 @@ export function LogsPanel({ data, teamFilter, teamName, search }: PanelProps) {
 
 /* ---------- Alerts ---------- */
 
-export function AlertsPanel({ data, teamFilter, teamName, search }: PanelProps) {
+export function AlertsPanel({ data, teamFilter, teamName, search, actions }: PanelProps) {
   const q = search.trim().toLowerCase();
   const [statusFilter, setStatusFilter] = useState<'all' | AlertStatus>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -489,6 +506,14 @@ export function AlertsPanel({ data, teamFilter, teamName, search }: PanelProps) 
       >
         {selected && (
           <>
+            <DetailActions
+              onEdit={() => actions.onEditAlert(selected)}
+              onDelete={() => actions.onDeleteAlert(selected)}
+              editLabel="แก้ไขใบแจ้งซ่อม"
+              deleteLabel="ลบใบแจ้งซ่อม"
+              deleteHint="ลบใบแจ้งซ่อมนี้ถาวร รวมถึงประวัติการแก้ไขในเอกสารนี้"
+            />
+
             <DetailSection title="รายละเอียดใบแจ้งซ่อม">
               <DetailRow label="ทีม / สายงาน">{teamName(selected.teamId)}</DetailRow>
               <DetailRow label="Team ID"><span className="font-mono text-xs">{selected.teamId || '—'}</span></DetailRow>

@@ -84,7 +84,7 @@ const VIEW_TITLES: Record<AppView, { section: string; description: string }> = {
   },
   admin: {
     section: 'ระบบหลังบ้าน (Super Admin)',
-    description: 'ดูรายละเอียดข้อมูลทั้งหมดของทุกทีม ทุกสายงาน และทุกการใช้งานในระบบ',
+    description: 'ดูรายละเอียด แก้ไข และลบข้อมูลทั้งหมดของทุกทีม ทุกสายงาน และทุกการใช้งานในระบบ',
   },
 };
 

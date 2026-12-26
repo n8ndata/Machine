@@ -22,7 +22,7 @@ import type {
   ShiftType,
 } from '../types';
 
-function ModalShell({
+export function ModalShell({
   title,
   subtitle,
   onClose,
@@ -69,9 +69,9 @@ function ModalShell({
   );
 }
 
-const inputCls =
+export const inputCls =
   'w-full px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-md text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#1D4ED8]';
-const labelCls = 'block text-xs font-medium text-[#334155] mb-1.5';
+export const labelCls = 'block text-xs font-medium text-[#334155] mb-1.5';
 
 /* ================= Machine Create/Edit Modal ================= */
 export function MachineModal({
