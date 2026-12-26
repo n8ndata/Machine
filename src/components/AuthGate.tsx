@@ -5,11 +5,18 @@ import { HERO_IMAGE_PATH } from '../lib/constants';
 interface AuthGateProps {
   onSignIn: () => Promise<void>;
   onFallbackPopupSignIn: () => Promise<void>;
+  onEnterDemo: () => void;
   error: string | null;
   signingIn: boolean;
 }
 
-export function AuthGate({ onSignIn, onFallbackPopupSignIn, error, signingIn }: AuthGateProps) {
+export function AuthGate({
+  onSignIn,
+  onFallbackPopupSignIn,
+  onEnterDemo,
+  error,
+  signingIn,
+}: AuthGateProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const isInIframe = typeof window !== 'undefined' && window.self !== window.top;
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '/';
@@ -52,6 +59,18 @@ export function AuthGate({ onSignIn, onFallbackPopupSignIn, error, signingIn }: 
               <span>{signingIn ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบด้วย Google'}</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
+
+            <button
+              type="button"
+              onClick={onEnterDemo}
+              disabled={signingIn}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 bg-white hover:bg-[#F8FAFC] disabled:opacity-60 text-[#0F172A] border border-[#E2E8F0] text-sm font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span>โหมดสาธิต (ไม่ต้องเข้าสู่ระบบ)</span>
+            </button>
+            <p className="text-xs text-[#64748B] leading-relaxed">
+              ทดลองใช้งานครบทุกฟังก์ชันได้ทันที ข้อมูลจะถูกเก็บไว้ในเบราว์เซอร์ของคุณเท่านั้น
+            </p>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#64748B]">
               <button
