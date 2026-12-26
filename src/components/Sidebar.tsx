@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import type { AppView } from '../types';
+import type { AppView, Team, TeamRole } from '../types';
 
 interface SidebarProps {
   activeView: AppView;
@@ -20,6 +20,11 @@ interface SidebarProps {
   onSignOut: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  teams?: Team[];
+  currentTeamId?: string | null;
+  myRole?: TeamRole | null;
+  onSwitchTeam?: (teamId: string) => void;
+  onOpenTeamManager?: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: typeof LayoutDashboard }> = [
@@ -39,6 +44,11 @@ export function Sidebar({
   onSignOut,
   mobileOpen,
   onCloseMobile,
+  teams = [],
+  currentTeamId = null,
+  myRole = null,
+  onSwitchTeam,
+  onOpenTeamManager,
 }: SidebarProps) {
   const handleSelect = (view: AppView) => {
     onSelectView(view);
@@ -47,7 +57,6 @@ export function Sidebar({
 
   const content = (
     <div className="flex flex-col h-full bg-white border-r border-[#E2E8F0]">
-      {/* Brand Header */}
       <div className="h-16 px-5 flex items-center justify-between border-b border-[#E2E8F0] shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-7 h-7 rounded-md bg-[#0F172A] text-white flex items-center justify-center shrink-0">
@@ -72,7 +81,37 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Navigation */}
+      {!isDemo && teams.length > 0 && (
+        <div className="px-3 pt-3 shrink-0">
+          <label className="block text-[10px] font-semibold text-[#64748B] uppercase tracking-wide mb-1.5 px-1">
+            ทีมงาน
+          </label>
+          <select
+            value={currentTeamId || ''}
+            onChange={(e) => onSwitchTeam && onSwitchTeam(e.target.value)}
+            className="w-full text-xs px-2.5 py-2 rounded-md border border-[#E2E8F0] bg-white text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F172A]/20"
+          >
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <div className="flex items-center justify-between mt-1.5 px-1">
+            <span className="text-[10px] text-[#64748B]">
+              บทบาท: {myRole === 'admin' ? 'ผู้ดูแล' : myRole === 'editor' ? 'ผู้แก้ไข' : myRole === 'viewer' ? 'ผู้ดู' : '-'}
+            </span>
+            <button
+              type="button"
+              onClick={onOpenTeamManager}
+              className="text-[10px] font-medium text-[#1D4ED8] hover:underline"
+            >
+              จัดการทีม
+            </button>
+          </div>
+        </div>
+      )}
+
       <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto" aria-label="เมนูหลัก">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -110,7 +149,6 @@ export function Sidebar({
         })}
       </nav>
 
-      {/* Account Footer */}
       <div className="p-4 border-t border-[#E2E8F0] shrink-0">
         {isDemo && (
           <p className="mb-3 px-2.5 py-2 text-[11px] leading-relaxed text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] rounded-md">
@@ -151,12 +189,10 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop persistent sidebar */}
       <aside className="hidden lg:block w-[248px] shrink-0 sticky top-0 h-screen">
         {content}
       </aside>
 
-      {/* Mobile slide-over drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
