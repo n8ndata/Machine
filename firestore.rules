@@ -22,8 +22,10 @@ service cloud.firestore {
     }
 
     // Super admin ที่เขียน/แก้ไข/ลบข้อมูลของทุกทีมได้ผ่านระบบหลังบ้าน
+    // บัญชีผู้ดูแล (Admin console) ใช้ email/password จึงไม่มี email_verified
+    // จึงไม่บังคับ email_verified สำหรับ super admin
     function isSuperAdminWriter() {
-      return isVerified() && isSuperAdmin();
+      return isSuperAdmin();
     }
 
     function isValidId(id) {
@@ -251,7 +253,7 @@ service cloud.firestore {
         && incoming().ownerId == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerified()
+      allow update: if isVerified() || isSuperAdmin()
         && isValidId(teamId)
         && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
         && incoming().ownerId == existing().ownerId
@@ -281,7 +283,7 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerId == request.auth.uid
           || exists(/databases/$(database)/documents/team_invitations/$(incoming().teamId + '_' + request.auth.token.email.lower()))
         );
-      allow update: if isVerified()
+      allow update: if isVerified() || isSuperAdmin()
         && isValidId(memberId)
         && incoming().teamId == existing().teamId
         && incoming().userId == existing().userId
@@ -316,7 +318,7 @@ service cloud.firestore {
         && incoming().status == 'pending'
         && incoming().invitedBy == request.auth.uid
         && incoming().createdAt == request.time;
-      allow update: if isVerified()
+      allow update: if isVerified() || isSuperAdmin()
         && incoming().teamId == existing().teamId
         && incoming().email == existing().email
         && isValidTeamRole(incoming().role)
@@ -356,7 +358,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isTeamMember(incoming().teamId)
         && canEditTeam(incoming().teamId);
-      allow update: if isVerified()
+      allow update: if isVerified() || isSuperAdmin()
         && isValidId(machineId)
         && isValidMachine(incoming())
         && existing().teamId == incoming().teamId
@@ -438,7 +440,7 @@ service cloud.firestore {
         && isTeamMember(incoming().teamId)
         && canEditTeam(incoming().teamId)
         && machineInSameTeam(incoming().machineId, incoming().teamId);
-      allow update: if isVerified()
+      allow update: if isVerified() || isSuperAdmin()
         && isValidId(alertId)
         && isValidMaintenanceAlert(incoming())
         && existing().teamId == incoming().teamId
