@@ -2,14 +2,14 @@ import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { buildSampleFactoryData } from './sampleFactoryData';
 
-export async function seedSampleFactoryData(ownerId: string, operatorFallback: string): Promise<void> {
+export async function seedSampleFactoryData(teamId: string, ownerId: string, operatorFallback: string): Promise<void> {
   const { machines: sampleMachines, logs, alerts } = buildSampleFactoryData(operatorFallback);
 
-  // Batch 1: Create machines first so referential exists() check in rules passes
   try {
     const batch1 = writeBatch(db);
     for (const m of sampleMachines) {
       batch1.set(doc(db, 'machines', m.id), {
+        teamId,
         ownerId,
         code: m.code,
         name: m.name,
@@ -34,12 +34,12 @@ export async function seedSampleFactoryData(ownerId: string, operatorFallback: s
     handleFirestoreError(error, OperationType.WRITE, 'machines (seed)');
   }
 
-  // Batch 2: Create 10 days of realistic operation logs + 4 maintenance alerts
   try {
     const batch2 = writeBatch(db);
 
     for (const l of logs) {
       batch2.set(doc(db, 'machine_logs', l.id), {
+        teamId,
         ownerId,
         machineId: l.machineId,
         machineCode: l.machineCode,
@@ -61,6 +61,7 @@ export async function seedSampleFactoryData(ownerId: string, operatorFallback: s
 
     for (const a of alerts) {
       batch2.set(doc(db, 'maintenance_alerts', a.id), {
+        teamId,
         ownerId,
         machineId: a.machineId,
         machineCode: a.machineCode,
