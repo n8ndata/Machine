@@ -14,6 +14,7 @@ interface AlertsViewProps {
   onAddAlert: () => void;
   onUpdateAlert: (alert: MaintenanceAlert) => void;
   onDeleteAlert: (alert: MaintenanceAlert) => void;
+  canEdit?: boolean;
 }
 
 export function AlertsView({
@@ -22,6 +23,7 @@ export function AlertsView({
   onAddAlert,
   onUpdateAlert,
   onDeleteAlert,
+  canEdit = true,
 }: AlertsViewProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | AlertStatus>('all');
@@ -123,15 +125,17 @@ export function AlertsView({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={onAddAlert}
-            disabled={machines.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            สร้างใบแจ้งซ่อม
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onAddAlert}
+              disabled={machines.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] disabled:opacity-50 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              สร้างใบแจ้งซ่อม
+            </button>
+          )}
         </div>
       </div>
 
@@ -220,25 +224,27 @@ export function AlertsView({
                         )}
                       </td>
                       <td className="py-4 px-5 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-2">
-                          {a.status !== 'completed' && (
+                        {canEdit && (
+                          <div className="inline-flex items-center gap-2">
+                            {a.status !== 'completed' && (
+                              <button
+                                type="button"
+                                onClick={() => onUpdateAlert(a)}
+                                className="px-3 py-1.5 text-xs font-medium text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                อัปเดตงาน
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => onUpdateAlert(a)}
-                              className="px-3 py-1.5 text-xs font-medium text-[#1D4ED8] hover:bg-[#EFF6FF] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                              onClick={() => onDeleteAlert(a)}
+                              aria-label={`ลบแจ้งเตือน ${a.title}`}
+                              className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
                             >
-                              อัปเดตงาน
+                              <Trash2 className="w-4 h-4" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onDeleteAlert(a)}
-                            aria-label={`ลบแจ้งเตือน ${a.title}`}
-                            className="p-2 text-[#64748B] hover:text-[#B91C1C] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
