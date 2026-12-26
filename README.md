@@ -341,4 +341,4 @@ Machine-main/
 | แดชบอร์ดว่างหลังเข้าสู่ระบบ | ยังไม่มีข้อมูล ให้กด "โหลดข้อมูลตัวอย่าง (6 เครื่อง)" หรือเพิ่มเครื่องจักรเอง |
 | พอร์ต 3000 ถูกใช้งานอยู่ | หยุดโปรเซสเดิม หรือรัน `bunx vite --port 5173 --host 0.0.0.0` แล้วเพิ่ม domain ใน Authorized domains |
 | หน้าเว็บโหลดรูปไม่ขึ้นใน production | ต้อง build ผ่าน `bun run build` ซึ่งมีปลั๊กอิน copy รูปจาก `src/assets` ไปที่ `dist/src/assets` ให้แล้ว |
-| `bun install` แจ้ง Unknown lockfile version | ใช้ bun 1.13 ขึ้นไป หรือรัน `bun install --no-frozen-lockfile` |
+| `bun install` แจ้ง Unknown lockfile version | ใช้ bun 1.3 ขึ้นไป หรือรัน `bun install --no-frozen-lockfile` |
