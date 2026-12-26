@@ -102,23 +102,20 @@ export function KpiReportModal({
     const el = document.getElementById('machlog-kpi-report');
     if (el) {
       const printableHeightPx = (297 - 20) * (96 / 25.4); // A4 minus 10mm margins top+bottom
-      const contentHeight = el.scrollHeight;
+      const body = document.getElementById('machlog-kpi-body');
+      const contentHeight = body ? body.scrollHeight : el.scrollHeight;
       const scale =
         contentHeight > printableHeightPx
           ? Math.max(0.5, printableHeightPx / contentHeight)
           : 1;
-      if (scale < 1) {
-        el.style.transform = `scale(${scale})`;
-        el.style.transformOrigin = 'top left';
-        el.style.width = `${100 / scale}%`;
-      }
+      // Use zoom (affects layout) instead of transform (visual only),
+      // so the browser paginates the scaled content on a single page.
+      (el.style as any).zoom = String(scale);
     }
     setPrinting(true);
     const cleanup = () => {
       if (el) {
-        el.style.transform = '';
-        el.style.transformOrigin = '';
-        el.style.width = '';
+        (el.style as any).zoom = '';
       }
       setPrinting(false);
       window.removeEventListener('afterprint', cleanup);
@@ -193,7 +190,7 @@ export function KpiReportModal({
         </div>
 
         {/* Report body */}
-        <div className="px-6 py-4 text-[#0F172A] text-sm">
+        <div id="machlog-kpi-body" className="px-6 py-4 text-[#0F172A] text-sm">
           {/* Header */}
           <div className="text-center border-b-2 border-[#0F172A] pb-3 mb-3">
             <p className="text-[11px] font-medium text-[#64748B] tracking-wide uppercase">
