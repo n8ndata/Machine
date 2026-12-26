@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signOut,
@@ -130,6 +130,8 @@ function MainApp() {
 
   const [machines, setMachines] = useState<Machine[]>([]);
   const [logs, setLogs] = useState<MachineLog[]>([]);
+  const [sheetMachineNames, setSheetMachineNames] = useState<string[]>([]);
+  const [importingFromSheet, setImportingFromSheet] = useState(false);
   const [alerts, setAlerts] = useState<MaintenanceAlert[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
@@ -152,6 +154,7 @@ function MainApp() {
   } | null>(null);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const autoImportedRef = useRef(false);
 
   const pushToast = useCallback((kind: 'success' | 'warning', text: string) => {
     const id = Date.now() + Math.random();
@@ -164,6 +167,23 @@ function MainApp() {
   // Boot connection check
   useEffect(() => {
     testConnection();
+  }, []);
+
+  // Load machine names from Google Sheet (used for suggestions and import)
+  useEffect(() => {
+    let cancelled = false;
+    import('./lib/gsheets').then(({ getMachineNames }) => {
+      getMachineNames()
+        .then((names) => {
+          if (!cancelled) setSheetMachineNames(names);
+        })
+        .catch((err) => {
+          console.warn('Failed to load machine names from sheet:', err);
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Auth listener
@@ -264,6 +284,28 @@ function MainApp() {
 
   // Real-time data listeners (strictly gated on uid / team)
   const uid = effectiveUser?.uid;
+
+  // Auto-import machines from Google Sheet once when the list is empty
+  useEffect(() => {
+    if (autoImportedRef.current) return;
+    if (!uid) return;
+    if (demoMode) {
+      // demo: import when no machines
+      if (machines.length > 0) return;
+      if (sheetMachineNames.length === 0) return;
+      if (dataLoading) return;
+      autoImportedRef.current = true;
+      handleImportFromSheet().catch(() => undefined);
+      return;
+    }
+    if (!hasActiveTeam || !currentTeamId) return;
+    if (machines.length > 0) return;
+    if (sheetMachineNames.length === 0) return;
+    if (dataLoading) return;
+    autoImportedRef.current = true;
+    handleImportFromSheet().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, demoMode, hasActiveTeam, currentTeamId, machines.length, sheetMachineNames.length, dataLoading]);
   useEffect(() => {
     if (!uid) return;
     if (!hasActiveTeam) return;
@@ -520,6 +562,25 @@ function MainApp() {
     await signOut(auth);
   };
 
+  const handleImportFromSheet = async () => {
+    if (!uid) return;
+    setImportingFromSheet(true);
+    try {
+      const created = demoMode
+        ? await demoService.importMachinesFromSheet(uid)
+        : await cloudService.importMachinesFromSheet(currentTeamId!, uid);
+      if (created > 0) {
+        pushToast('success', `นำเข้าเครื่องจักรจาก Google Sheet ${created} เครื่องเรียบร้อยแล้ว`);
+      } else {
+        pushToast('warning', 'ไม่มีเครื่องจักรใหม่ให้นำเข้า (อาจนำเข้าแล้ว)');
+      }
+    } catch (err) {
+      pushToast('warning', `นำเข้าไม่สำเร็จ: ${describeFirestoreError(err)}`);
+    } finally {
+      setImportingFromSheet(false);
+    }
+  };
+
   const handleLoadSampleData = async () => {
     if (!uid) return;
     setSeeding(true);
@@ -763,6 +824,9 @@ function MainApp() {
                   onQuickLog={(machineId) => setLogModalState({ open: true, machineId })}
                   canEdit={canEdit}
                   canDelete={canManageTeam}
+                  onImportFromSheet={handleImportFromSheet}
+                  importingFromSheet={importingFromSheet}
+                  sheetMachineNames={sheetMachineNames}
                 />
               )}
 
@@ -825,6 +889,7 @@ function MainApp() {
           editing={machineModalState.editing}
           onClose={() => setMachineModalState({ open: false, editing: null })}
           onSave={handleSaveMachine}
+          sheetNames={sheetMachineNames}
         />
       )}
 

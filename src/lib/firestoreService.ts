@@ -14,7 +14,8 @@ import {
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import { SCHEMA_LIMITS } from './constants';
+import { SCHEMA_LIMITS, DEFAULT_ZONES, DEFAULT_CATEGORIES } from './constants';
+import { getMachineNames } from './gsheets';
 import { planAutoAlert } from './maintenanceRules';
 import { clampNumber, clampString, safeId, todayIsoDate } from './utils';
 import type {
@@ -317,6 +318,60 @@ export async function deleteMaintenanceAlert(alertId: string): Promise<void> {
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function importMachinesFromSheet(teamId: string, ownerId: string): Promise<number> {
+  const names = await getMachineNames();
+  if (!names.length) return 0;
+
+  const snap = await getDocs(
+    query(collection(db, 'machines'), where('teamId', '==', teamId), limit(500))
+  );
+  const existingNames = new Set(
+    snap.docs.map((d) => String((d.data() as { name?: string }).name || '').trim())
+  );
+  const existingCodes = new Set(
+    snap.docs.map((d) => String((d.data() as { code?: string }).code || '').trim())
+  );
+
+  let created = 0;
+  for (const rawName of names) {
+    const name = String(rawName).trim();
+    if (!name || existingNames.has(name)) continue;
+
+    const codeBase = name
+      .toUpperCase()
+      .replace(/[^A-Z0-9\-_]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, SCHEMA_LIMITS.CODE_MAX) || 'MACHINE';
+    let code = codeBase;
+    let i = 2;
+    while (existingCodes.has(code)) {
+      code = `${codeBase}_${i}`.slice(0, SCHEMA_LIMITS.CODE_MAX);
+      i += 1;
+    }
+    existingCodes.add(code);
+    existingNames.add(name);
+
+    await createMachine(teamId, ownerId, {
+      code,
+      name,
+      zone: DEFAULT_ZONES[0],
+      category: DEFAULT_CATEGORIES[0],
+      model: '',
+      status: 'running',
+      pmIntervalHours: 500,
+      accumulatedHours: 0,
+      hoursSinceLastPm: 0,
+      tempLimitC: 75,
+      vibrationLimitMmS: 4.5,
+      lastMaintenanceDate: '',
+      notes: 'นำเข้าจาก Google Sheet',
+    });
+    created += 1;
+  }
+  return created;
 }
 
 export type { MachineLog };

@@ -78,10 +78,12 @@ export function MachineModal({
   editing,
   onClose,
   onSave,
+  sheetNames = [],
 }: {
   editing: Machine | null;
   onClose: () => void;
   onSave: (data: MachineFormInput) => Promise<void>;
+  sheetNames?: string[];
 }) {
   const [form, setForm] = useState<MachineFormInput>({
     code: editing?.code ?? '',
@@ -164,12 +166,18 @@ export function MachineModal({
           <input
             type="text"
             required
+            list="sheet-machine-names"
             maxLength={SCHEMA_LIMITS.NAME_MAX}
             placeholder="เช่น เครื่องกลึง CNC แกนคู่ 01"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             className={inputCls}
           />
+          <datalist id="sheet-machine-names">
+            {sheetNames.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

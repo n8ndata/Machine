@@ -17,6 +17,9 @@ interface MachinesViewProps {
   onQuickLog: (machineId: string) => void;
   canEdit?: boolean;
   canDelete?: boolean;
+  onImportFromSheet?: () => void;
+  importingFromSheet?: boolean;
+  sheetMachineNames?: string[];
 }
 
 export function MachinesView({
@@ -27,6 +30,9 @@ export function MachinesView({
   onQuickLog,
   canEdit = true,
   canDelete = true,
+  onImportFromSheet,
+  importingFromSheet = false,
+  sheetMachineNames = [],
 }: MachinesViewProps) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | MachineStatus>('all');
@@ -85,6 +91,17 @@ export function MachinesView({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          {canEdit && onImportFromSheet && (
+            <button
+              type="button"
+              onClick={onImportFromSheet}
+              disabled={importingFromSheet}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title="ดึงรายชื่อเครื่องจักรจาก Google Sheet มาสร้างในระบบ"
+            >
+              {importingFromSheet ? 'กำลังนำเข้า...' : 'นำเข้าจาก Google Sheet'}
+            </button>
+          )}
           <div
             className="inline-flex items-center p-1 bg-[#E2E8F0]/60 rounded-md overflow-x-auto"
             role="group"
@@ -133,7 +150,7 @@ export function MachinesView({
           <div className="px-6 py-14 text-center">
             <p className="text-sm text-[#475569] mb-4">
               {machines.length === 0
-                ? 'ยังไม่มีเครื่องจักรในระบบ กดเพิ่มเครื่องจักรเพื่อเริ่มต้นใช้งาน'
+                ? 'ยังไม่มีเครื่องจักรในระบบ กด "นำเข้าจาก Google Sheet" เพื่อดึงรายชื่อจริง หรือกดเพิ่มเครื่องจักรเพื่อเริ่มต้นใช้งาน'
                 : 'ไม่พบเครื่องจักรที่ตรงกับเงื่อนไขการค้นหา'}
             </p>
             {machines.length === 0 && canEdit && (

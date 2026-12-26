@@ -12,6 +12,8 @@ import { SCHEMA_LIMITS } from './constants';
 import { planAutoAlert } from './maintenanceRules';
 import { buildSampleFactoryData } from './sampleFactoryData';
 import { clampNumber, clampString, safeId, todayIsoDate } from './utils';
+import { getMachineNames } from './gsheets';
+import { DEFAULT_ZONES, DEFAULT_CATEGORIES } from './constants';
 import type { LogSubmissionResult } from './firestoreService';
 
 const STORAGE_KEY = 'machlog_demo_v1';
@@ -440,4 +442,56 @@ export async function updateMaintenanceAlertStatus(
 export async function deleteMaintenanceAlert(alertId: string): Promise<void> {
   const db = loadDb();
   saveDb({ ...db, alerts: db.alerts.filter((a) => a.id !== alertId) });
+}
+
+export async function importMachinesFromSheet(ownerId: string): Promise<number> {
+  const names = await getMachineNames();
+  if (!names.length) return 0;
+  const db = loadDb();
+  const existingNames = new Set(db.machines.filter((m) => m.ownerId === ownerId).map((m) => m.name.trim()));
+  const existingCodes = new Set(db.machines.map((m) => m.code.trim()));
+  let created = 0;
+  const now = Date.now();
+  const nextMachines = [...db.machines];
+  for (const rawName of names) {
+    const name = String(rawName).trim();
+    if (!name || existingNames.has(name)) continue;
+    const codeBase = name
+      .toUpperCase()
+      .replace(/[^A-Z0-9\-_]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, SCHEMA_LIMITS.CODE_MAX) || 'MACHINE';
+    let code = codeBase;
+    let i = 2;
+    while (existingCodes.has(code)) {
+      code = `${codeBase}_${i}`.slice(0, SCHEMA_LIMITS.CODE_MAX);
+      i += 1;
+    }
+    existingCodes.add(code);
+    existingNames.add(name);
+    nextMachines.push({
+      id: safeId('mch'),
+      ownerId,
+      code,
+      name,
+      zone: DEFAULT_ZONES[0],
+      category: DEFAULT_CATEGORIES[0],
+      model: '',
+      status: 'running',
+      pmIntervalHours: 500,
+      accumulatedHours: 0,
+      hoursSinceLastPm: 0,
+      tempLimitC: 75,
+      vibrationLimitMmS: 4.5,
+      lastMaintenanceDate: '',
+      lastLogDate: '',
+      notes: 'นำเข้าจาก Google Sheet',
+      createdAtMs: now,
+      updatedAtMs: now,
+    });
+    created += 1;
+  }
+  saveDb({ ...db, machines: nextMachines });
+  return created;
 }
