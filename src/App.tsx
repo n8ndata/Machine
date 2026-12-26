@@ -790,6 +790,8 @@ function MainApp() {
                   machines={machines}
                   logs={logs}
                   alerts={alerts}
+                  teamName={teams.find((t) => t.id === currentTeamId)?.name}
+                  preparedBy={effectiveUser.displayName || effectiveUser.email || ''}
                   sheetMachineNames={sheetMachineNames}
                   onAddMachine={() => setMachineModalState({ open: true, editing: null })}
                   onAddLog={(machineId) => setLogModalState({ open: true, machineId })}

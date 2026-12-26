@@ -31,12 +31,15 @@ import {
   isAlertOverdue,
   offsetIsoDate,
 } from '../lib/utils';
+import { KpiReportModal } from './KpiReportModal';
 import type { Machine, MachineLog, MaintenanceAlert, MachineStatus } from '../types';
 
 interface DashboardViewProps {
   machines: Machine[];
   logs: MachineLog[];
   alerts: MaintenanceAlert[];
+  teamName?: string;
+  preparedBy?: string;
   onAddMachine: () => void;
   onAddLog: (machineId?: string) => void;
   onLoadSampleData: () => void;
@@ -53,6 +56,8 @@ export function DashboardView({
   machines,
   logs,
   alerts,
+  teamName,
+  preparedBy,
   onAddMachine,
   onAddLog,
   onLoadSampleData,
@@ -65,6 +70,7 @@ export function DashboardView({
   const [rangeDays, setRangeDays] = useState<RangeDays>(14);
   const [selectedTrendMachineId, setSelectedTrendMachineId] = useState<string>('all');
   const [emptyImgFailed, setEmptyImgFailed] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const selectableMachines =
     sheetMachineNames.length > 0
@@ -291,6 +297,16 @@ export function DashboardView({
           ข้อมูลสรุปช่วง <span className="font-medium text-[#0F172A] tabular-nums">{rangeDays}</span> วันล่าสุด
           <span className="mx-2 text-[#CBD5E1]" aria-hidden="true">·</span>
           บันทึกรวม <span className="font-mono tabular-nums text-[#0F172A]">{formatNumber(filteredLogs.length)}</span> รายการ
+        </div>
+
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setReportOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-white bg-[#0F172A] hover:bg-[#1E293B] rounded-md transition-colors whitespace-nowrap cursor-pointer"
+          >
+            ส่งออกรายงาน KPI
+          </button>
         </div>
 
         <div
@@ -784,6 +800,18 @@ export function DashboardView({
           </div>
         )}
       </section>
+
+      {reportOpen && (
+        <KpiReportModal
+          machines={machines}
+          logs={logs}
+          alerts={alerts}
+          rangeDays={rangeDays}
+          teamName={teamName}
+          preparedBy={preparedBy}
+          onClose={() => setReportOpen(false)}
+        />
+      )}
     </div>
   );
 }
