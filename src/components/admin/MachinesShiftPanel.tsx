@@ -9,28 +9,52 @@ type MachineShift = {
 export function MachinesShiftPanel() {
   const [machines, setMachines] = useState<MachineShift[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const names = await getMachineNames();
+      const machines: MachineShift[] = names.map((name: string, idx: number) => ({
+        name,
+        shift: idx % 2 === 0 ? 'DAY' : 'NIGHT',
+      }));
+      setMachines(machines);
+    } catch (e) {
+      console.error('Failed to load machine names from sheet:', e);
+      setError(e instanceof Error ? e.message : 'ไม่สามารถดึงข้อมูลได้');
+      setMachines([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (!loading) return;
-    (async () => {
-      try {
-        const names = await getMachineNames();
-        // เริ่มต้นให้ทุกเครื่องจักรเริ่มจาก DAY (เช้า)
-        const machines: MachineShift[] = names.map((name: string, idx: number) => ({
-          name,
-          shift: idx % 2 === 0 ? 'DAY' : 'NIGHT',
-        }));
-        setMachines(machines);
-      } catch (e) {
-        console.error('Failed to load machine names from sheet:', e);
-      } finally {
-        setLoading(false);
-      }
-    })();
+    load();
   }, []);
 
   if (loading) {
     return <p className="text-xs text-[#64748B] leading-relaxed">กำลังโหลดรายชื่อเครื่องจักรจาก Google Sheet…</p>;
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-3">
+        <h2 className="text-sm font-semibold text-[#0F172A] mb-3">เครื่องจักร (กะ) – รายชื่อจาก Google Sheet</h2>
+        <p className="text-xs text-red-600 leading-relaxed">{error}</p>
+        <p className="text-xs text-[#64748B] leading-relaxed">
+          ตรวจสอบว่า Google Apps Script มีฟังก์ชัน doGet และ Deploy เป็น Web app (Anyone) แล้ว ดูโค้ดในไฟล์ apps-script/Code.gs
+        </p>
+        <button
+          type="button"
+          onClick={load}
+          className="text-xs px-3 py-1.5 rounded border border-[#E2E8F0] text-[#0F172A] hover:bg-[#F8FAFC]"
+        >
+          ลองใหม่
+        </button>
+      </div>
+    );
   }
 
   return (

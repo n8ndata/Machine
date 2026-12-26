@@ -3,13 +3,21 @@
  * URL ต้อง Deploy แล้วมีฟังก์ชัน doGet ที่คืน JSON array ของชื่อ
  */
 export const SHEET_API_URL =
-  'https://script.google.com/macros/s/AKfycbztRr0B1EyBMyfwBv8gBQML2eXCkF12rijZkirLqiXllaCdA-sllcobwCTx9OaJNUmI/exec';
+  'https://script.google.com/macros/s/AKfycbzHV6rgkcbf_5uz1xwCKDoJw97NadcNhv-B5gMRIz348BjIfbZDYHRYlnGtQJmFIrWH8Q/exec';
 
 export async function getMachineNames(): Promise<string[]> {
   const res = await fetch(SHEET_API_URL, { method: 'GET' });
   if (!res.ok) {
-    throw new Error('ไม่สามารถดึงข้อมูลจาก Google Sheet ได้ – ตรวจสอบการ Deploy ของ Script');
+    throw new Error('ไม่สามารถดึงข้อมูลจาก Google Sheet ได้ – ตรวจสอบการ Deploy ของ Script (HTTP ' + res.status + ')');
   }
-  const data = (await res.json()) as string[]; // คาดหวังว่าเป็น ["ชื่อ1","ชื่อ2",…]
-  return data.filter((n: string) => n && n.trim().length > 0);
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error('ผลลัพธ์จาก Google Apps Script ไม่ใช่ JSON – ตรวจสอบว่า Script มีฟังก์ชัน doGet และ Deploy เป็น Web app (Anyone)');
+  }
+  if (!Array.isArray(data)) {
+    throw new Error('ผลลัพธ์จาก Google Apps Script ไม่ใช่ array ของชื่อเครื่องจักร');
+  }
+  return (data as string[]).filter((n: string) => n && String(n).trim().length > 0).map((n) => String(n).trim());
 }
