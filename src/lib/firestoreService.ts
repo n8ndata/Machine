@@ -46,7 +46,7 @@ export async function ensureUserProfile(user: User): Promise<void> {
   }
 }
 
-export async function createMachine(ownerId: string, input: MachineFormInput): Promise<string> {
+export async function createMachine(teamId: string, ownerId: string, input: MachineFormInput): Promise<string> {
   const id = safeId('mch');
   const path = `machines/${id}`;
   const code = clampString(input.code.toUpperCase(), SCHEMA_LIMITS.CODE_MAX);
@@ -56,6 +56,7 @@ export async function createMachine(ownerId: string, input: MachineFormInput): P
   const ref = doc(db, 'machines', id);
   try {
     await setDoc(ref, {
+      teamId,
       ownerId,
       code,
       name: clampString(input.name, SCHEMA_LIMITS.NAME_MAX),
@@ -113,15 +114,14 @@ export async function updateMachine(machineId: string, input: MachineFormInput):
   }
 }
 
-export async function deleteMachineWithRecords(ownerId: string, machineId: string): Promise<void> {
+export async function deleteMachineWithRecords(teamId: string, ownerId: string, machineId: string): Promise<void> {
   const path = `machines/${machineId}`;
   try {
-    // Clean up linked logs and alerts first (bounded)
     const [logsSnap, alertsSnap] = await Promise.all([
       getDocs(
         query(
           collection(db, 'machine_logs'),
-          where('ownerId', '==', ownerId),
+          where('teamId', '==', teamId),
           where('machineId', '==', machineId),
           limit(200)
         )
@@ -129,7 +129,7 @@ export async function deleteMachineWithRecords(ownerId: string, machineId: strin
       getDocs(
         query(
           collection(db, 'maintenance_alerts'),
-          where('ownerId', '==', ownerId),
+          where('teamId', '==', teamId),
           where('machineId', '==', machineId),
           limit(200)
         )
@@ -152,6 +152,7 @@ export interface LogSubmissionResult {
 }
 
 export async function createMachineLogAndSync(
+  teamId: string,
   ownerId: string,
   machine: Machine,
   input: LogFormInput,
@@ -167,12 +168,12 @@ export async function createMachineLogAndSync(
   const nextLastLogDate =
     !machine.lastLogDate || input.logDate >= machine.lastLogDate ? input.logDate : machine.lastLogDate;
 
-  // Determine whether an automatic maintenance alert should be created
   const autoAlert = planAutoAlert(machine, input, existingAlerts, newSincePm);
 
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'machine_logs', logId), {
+      teamId,
       ownerId,
       machineId: machine.id,
       machineCode: machine.code,
@@ -191,7 +192,6 @@ export async function createMachineLogAndSync(
       createdAt: serverTimestamp(),
     });
 
-    // Action 2 on machines: sync from operation log
     batch.update(doc(db, 'machines', machine.id), {
       status: input.status,
       accumulatedHours: newAccumulated,
@@ -203,6 +203,7 @@ export async function createMachineLogAndSync(
     if (autoAlert) {
       const alertId = safeId('alt');
       batch.set(doc(db, 'maintenance_alerts', alertId), {
+        teamId,
         ownerId,
         machineId: machine.id,
         machineCode: machine.code,
@@ -242,6 +243,7 @@ export async function deleteMachineLog(logId: string): Promise<void> {
 }
 
 export async function createMaintenanceAlert(
+  teamId: string,
   ownerId: string,
   machine: Machine,
   input: AlertFormInput
@@ -250,6 +252,7 @@ export async function createMaintenanceAlert(
   const path = `maintenance_alerts/${alertId}`;
   try {
     await setDoc(doc(db, 'maintenance_alerts', alertId), {
+      teamId,
       ownerId,
       machineId: machine.id,
       machineCode: machine.code,
@@ -294,7 +297,6 @@ export async function updateMaintenanceAlertStatus(
     batch.update(doc(db, 'maintenance_alerts', alert.id), alertPayload);
 
     if (isCompleting && options?.resetMachinePm) {
-      // Action 3 on machines: Reset PM counter upon completed maintenance
       batch.update(doc(db, 'machines', alert.machineId), {
         hoursSinceLastPm: 0,
         lastMaintenanceDate: todayIsoDate(),
@@ -317,5 +319,4 @@ export async function deleteMaintenanceAlert(alertId: string): Promise<void> {
   }
 }
 
-// Re-export type guard helper if needed
 export type { MachineLog };
